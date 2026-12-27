@@ -59,44 +59,35 @@ impl FlowTracker {
     pub fn record(&self, event: &TrafficEvent) -> FlowSnapshot {
         let now_ms = event.timestamp_ms;
 
-        if !self.flows.contains_key(&event.source_ip) {
-            let _guard = self.admit_lock.lock();
-            if !self.flows.contains_key(&event.source_ip) && self.flows.len() >= self.max_flows {
-                let key_to_evict = self.flows.iter().next().map(|entry| entry.key().clone());
-                if let Some(key) = key_to_evict {
-                    self.flows.remove(&key);
-                    self.evictions.fetch_add(1, Ordering::Relaxed);
+        // Existing flows hold their shard guard until the update is complete.
+        // Only the admission path may insert, including when a flow was evicted
+        // between requests.
+        let mut entry = match self.flows.get_mut(&event.source_ip) {
+            Some(entry) => entry,
+            None => {
+                let _guard = self.admit_lock.lock();
+                if !self.flows.contains_key(&event.source_ip) && self.flows.len() >= self.max_flows {
+                    let key_to_evict = self.flows.iter().next().map(|entry| entry.key().clone());
+                    if let Some(key) = key_to_evict {
+                        self.flows.remove(&key);
+                        self.evictions.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
+                self.flows
+                    .entry(event.source_ip.clone())
+                    .or_insert_with(|| FlowState {
+                        packets: 0,
+                        bytes: 0,
+                        syn_count: 0,
+                        udp_count: 0,
+                        icmp_count: 0,
+                        rst_count: 0,
+                        first_seen_ms: now_ms,
+                        last_seen_ms: now_ms,
+                        dest_ports: HashMap::with_capacity(4),
+                    })
             }
-            self.flows
-                .entry(event.source_ip.clone())
-                .or_insert_with(|| FlowState {
-                    packets: 0,
-                    bytes: 0,
-                    syn_count: 0,
-                    udp_count: 0,
-                    icmp_count: 0,
-                    rst_count: 0,
-                    first_seen_ms: now_ms,
-                    last_seen_ms: now_ms,
-                    dest_ports: HashMap::with_capacity(4),
-                });
-        }
-
-        let mut entry = self
-            .flows
-            .entry(event.source_ip.clone())
-            .or_insert_with(|| FlowState {
-                packets: 0,
-                bytes: 0,
-                syn_count: 0,
-                udp_count: 0,
-                icmp_count: 0,
-                rst_count: 0,
-                first_seen_ms: now_ms,
-                last_seen_ms: now_ms,
-                dest_ports: HashMap::with_capacity(4),
-            });
+        };
 
         // Reset sliding window if expired
         if now_ms.saturating_sub(entry.first_seen_ms) > self.window_ms {
@@ -161,6 +152,9 @@ impl FlowTracker {
     }
 
     pub fn active_flows(&self) -> usize {
+        // DashMap counts shards separately; prevent concurrent admissions and
+        // evictions from being observed as an inconsistent total.
+        let _guard = self.admit_lock.lock();
         self.flows.len()
     }
 
