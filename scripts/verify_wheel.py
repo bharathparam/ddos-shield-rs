@@ -57,9 +57,21 @@ def main() -> int:
             timeout=300,
         )
 
+        subprocess.run(
+            [str(py_exe), "-m", "pip", "check"],
+            cwd=temp_path,
+            env=env,
+            check=True,
+            timeout=60,
+        )
+
         test_code = """
 import sys
 import json
+import time
+import urllib.request
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from importlib import resources, metadata
 
@@ -201,6 +213,104 @@ try:
 
 finally:
     s3.stop()
+
+
+# 7. TOML configuration controls both native and Python lifecycle.
+cfg_path = Path("disabled-shield.toml")
+cfg_path.write_text(
+    "[detection]\\nml_enabled = false\\n[dashboard]\\nenabled = false\\nport = 0\\n",
+    encoding="utf-8",
+)
+disabled = Shield.from_config(str(cfg_path))
+try:
+    assert disabled.config.ml_enabled is False
+    assert disabled.config.dashboard_enabled is False
+    assert disabled.ml_enabled is False
+    assert disabled.dashboard is False
+    assert disabled.dashboard_port == 0
+    disabled.start()
+    assert disabled.is_running()
+    assert not disabled.engine.inference_stats().get("model_version")
+    disabled.inspect_request("192.0.2.1")
+    assert disabled.engine.inference_stats()["inference_runs"] == 0
+finally:
+    disabled.stop()
+assert not disabled.is_running()
+print("[PASS] TOML disable flags and lifecycle")
+
+
+# 8. Automatic inference in both feature schemas.
+for protocol in ["HTTP", "UDP"]:
+    shield = Shield(mode="monitor", ml_enabled=True, dashboard=False)
+    try:
+        shield.start()
+        assert shield.inspect_request("192.0.2.2", protocol=protocol) == "ALLOW"
+        deadline = time.monotonic() + 5
+        while shield.engine.inference_stats()["inference_runs"] == 0:
+            assert time.monotonic() < deadline, f"No automatic {protocol} inference"
+            time.sleep(0.02)
+    finally:
+        shield.stop()
+print("[PASS] HTTP and network automatic inference")
+
+
+# 9. Capacity under concurrent admission.
+bounded = Shield(mode="monitor", ml_enabled=False, dashboard=False, max_flows=50)
+try:
+    bounded.start()
+
+    def record(t):
+        for i in range(200):
+            bounded.inspect_request(f"10.{t}.{i}.1")
+            assert bounded.engine.active_flows() <= 50
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(record, range(8)))
+    assert bounded.engine.active_flows() <= 50
+finally:
+    bounded.stop()
+print("[PASS] Concurrent flow capacity")
+
+
+# 10. Trusted-proxy resolution.
+from ddos_shield.integrations.proxy_ip import extract_client_ip, parse_trusted_proxies
+
+trusted = parse_trusted_proxies(["10.0.0.0/8", "2001:db8:1::/48"])
+assert extract_client_ip("192.0.2.1", "198.51.100.2", trusted) == "192.0.2.1"
+assert extract_client_ip("10.0.0.8", "192.0.2.1, 10.0.0.2", trusted) == "192.0.2.1"
+assert extract_client_ip("2001:db8:1::1", "2001:db8:2::1", trusted) == "2001:db8:2::1"
+assert extract_client_ip("10.0.0.8", "bad", trusted) == "10.0.0.8"
+print("[PASS] Trusted-proxy resolution")
+
+
+# 11. Dashboard authorization on loopback only.
+dashboard = Shield(mode="monitor", dashboard=False, ml_enabled=False)
+try:
+    dashboard.start()
+    port = dashboard.engine.start_dashboard(
+        host="127.0.0.1", port=0, auth_token="local-verification-only"
+    )
+    base = f"http://127.0.0.1:{port}"
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            with urllib.request.urlopen(base + "/api/stats", timeout=1):
+                raise AssertionError("Unauthenticated dashboard request was allowed")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 401
+            break
+        except OSError:
+            assert time.monotonic() < deadline, "Dashboard unavailable"
+            time.sleep(0.05)
+    for endpoint in ["/api/health", "/api/stats", "/api/threats"]:
+        request = urllib.request.Request(
+            base + endpoint, headers={"Authorization": "Bearer local-verification-only"}
+        )
+        with urllib.request.urlopen(request, timeout=2) as response:
+            assert response.status == 200
+finally:
+    dashboard.stop()
+print("[PASS] Dashboard bearer authentication and API")
 
 
 print()

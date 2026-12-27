@@ -85,6 +85,16 @@ impl PyShieldConfig {
     }
 
     #[getter]
+    fn ml_enabled(&self) -> bool {
+        self.inner.detection.ml_enabled
+    }
+
+    #[getter]
+    fn dashboard_enabled(&self) -> bool {
+        self.inner.dashboard.enabled
+    }
+
+    #[getter]
     fn dashboard_port(&self) -> u16 {
         self.inner.dashboard.port
     }

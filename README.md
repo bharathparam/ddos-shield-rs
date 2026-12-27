@@ -1,21 +1,24 @@
-# 🛡️ DDoS Shield AI (Rust-Powered)
+# DDoS Shield AI — Rust-powered Python middleware
 
-A high-performance, modular network security library for Python powered by a native **Rust** core (**PyO3 + Maturin**).
+**Version:** `2.1.0a1` (public alpha candidate; publication requires separate approval).
 
-## ⚡ Quick Start
+DDoS Shield AI is an application-layer security library with a native Rust core and Python bindings (PyO3 / Maturin). It is intended for evaluation on services you own or administer, not as a replacement for upstream DDoS protection.
+
+## Install and integrate
+
+Until the alpha has been published, obtain the matching verified wheel from the [GitHub Actions build](https://github.com/bharathparam/ddos-shield-rs/actions) and install it locally:
+
+```bash
+python -m pip install /path/to/ddos_shield_ai-2.1.0a1-<platform>.whl
+```
 
 ```python
 from fastapi import FastAPI
 from ddos_shield import Shield
 
 app = FastAPI()
-
-shield = Shield(
-    mode="monitor",
-    ml_enabled=True,
-    dashboard=True,
-    dashboard_port=9090,
-)
+shield = Shield(mode="monitor", ml_enabled=True, dashboard=True,
+                dashboard_port=9090)
 shield.protect(app)
 
 @app.get("/")
@@ -23,120 +26,40 @@ def home():
     return {"message": "Hello World"}
 ```
 
-Open `http://localhost:9090` for the embedded real-time SOC dashboard (no Node.js required).
+Run with `uvicorn app:app` (assuming the example is saved as `app.py`). The dashboard is bound to loopback at `http://127.0.0.1:9090`. Do not expose it publicly; the high-level dashboard starts without an authentication token. The native dashboard API supports a bearer token for statistics and threat endpoints; the index and health endpoint are public on its listener.
 
-## CLI
+Start in monitor mode and evaluate false positives on representative legitimate traffic before enabling adaptive or strict enforcement. Only configure `trusted_proxies` for verified reverse proxy CIDRs.
+
+## Implemented in the native alpha
+
+- HTTP request metadata inspection for ASGI/FastAPI and WSGI/Flask integrations.
+- Native Rust flow tracking, deterministic detection rules, and per-source application-level token-bucket rate limiting.
+- Separate HTTP6 and Network15 model schemas with asynchronous inference. Bundled HTTP Random Forest and network RF/XGBoost model resources.
+- Allowlist/denylist, temporary blocks, rollback, and telemetry.
+- Embedded Axum dashboard with polling and optional native bearer authentication for sensitive telemetry.
+- CLI: `init`, `validate`, `status`, `start`, `dashboard`, `doctor`, `benchmark`.
 
 ```bash
 ddos-shield init
 ddos-shield validate
-ddos-shield status
+ddos-shield doctor
 ddos-shield benchmark
 ```
 
----
+The package is tagged for CPython 3.9+ using abi3; installed-wheel tests run on Python 3.10 across the CI matrix. Supported platforms are only those with a verified matching artifact for the exact release commit.
 
+## Repository layout
 
-## 🚀 Key Features
+- `crates/`: Rust core, detection, inference, mitigation, dashboard and network packet parser.
+- `bindings/python/`: PyO3 extension.
+- `python/ddos_shield/`: installable Python API, integrations and bundled models.
+- `scripts/verify_wheel.py`: independent installed-wheel regression gate.
+- `benchmarks/http_benchmark.py`: loopback HTTP benchmark.
 
-*   **Ensemble ML Model Voting:** Predicts attacks using soft-averaging probability over Random Forest, XGBoost, and unsupervised Isolation Forest models.
-*   **Live Promiscuous Packet Sniffer:** Directly aggregates TCP flags, handshake patterns, and traffic volumes into sliding window metrics.
-*   **Two Modes of Attachment:**
-    *   **Reverse Proxy Mode:** Acts as an inline security gateway forwarding filtered clean requests to your upstream server.
-    *   **Distributed Agent Telemetry:** Run lightweight daemons (`ddos_agent.py`) on third-party servers to feed centralized analytics.
-*   **Concept Drift Detection & Auto-Retraining:** Automatically detects statistical changes in traffic patterns and triggers background model retraining.
-*   **Kernel-Level Mitigation:** Directly installs drop rules (`iptables` for Linux, `pfctl` for macOS, `netsh` for Windows).
-*   **Attack Simulator Dashboard:** Standalone panel hosted at `/simulator` to test traffic thresholds with custom payloads.
+Legacy standalone Python server files and tests may coexist in the repository; they are not part of the native wheel's verified feature set. The native alpha does **not** ship a verified live NIC capture, kernel firewall, inline reverse proxy, distributed telemetry agent, drift-triggered retraining, or simulator interface. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).
 
----
+## Verification and performance
 
-## 📁 Repository Structure
+See [RELEASE_GATES.md](RELEASE_GATES.md), [CI_VERIFICATION.md](CI_VERIFICATION.md), and [ML_VALIDATION.md](ML_VALIDATION.md). Synthetic ML validation is not evidence of real-world detection accuracy. Historical benchmark numbers are not a guarantee for later commits or different hardware.
 
-```
-.
-├── main.py                     # Main FastAPI App Server & Page Routes
-├── ddos_shield_cli.py          # Command Line System Launcher
-├── pyproject.toml              # Build & Packaging configuration (pip installable)
-├── Dockerfile                  # Container definition (dynamic PORT binding for Render)
-├── docker-compose.yml          # Compose stack (NET_ADMIN & NET_RAW enabled)
-├── render.yaml                 # 1-Click Render.com Deployment Configuration
-├── dashboard.html              # Central Monitoring Dashboard UI
-├── simulator.html              # Standalone Attack Simulator & Target Health Validator
-├── static/
-│   └── favicon.png             # Site Icon asset
-├── core/
-│   ├── packet_sniffer.py       # Scapy-based raw packet capture
-│   ├── firewall.py             # OS-level packet drops (iptables/pfctl)
-│   ├── mitigation_engine.py    # Autonomous blocking policy resolver
-│   ├── geoip.py                # Local binary search IP-to-country lookup
-│   └── redis_client.py         # Async Redis blacklist manager
-├── ml/
-│   ├── models.py               # Ensemble model definitions & fallbacks
-│   ├── inference.py            # Non-blocking prediction pipeline
-│   ├── drift_detector.py       # Feature mean-shift drift monitor
-│   └── train.py                # Synthetic dataset generation & training script
-├── api/
-│   ├── websocket.py            # Real-time WebSocket alarm broadcaster
-│   └── routes/                 # Stats, Health, Token, and Blacklist routers
-└── agent/
-    ├── ddos_agent.py           # Multi-tenant network telemetry client
-    └── install.sh              # 1-Click installer script for external servers
-```
-
----
-
-## ⚡ Quick Start
-
-### Prerequisites
-Make sure you have **Docker** and **Docker Compose** installed, or Python 3.9+ with virtual environments.
-
-### Option A: 1-Command Docker Deployment (Recommended)
-This runs the full system including a local Redis cache:
-```bash
-docker compose up --build -d
-```
-*   **Dashboard URL:** `http://localhost:8000/`
-*   **Simulator URL:** `http://localhost:8000/simulator`
-
-*Note: The container uses `network_mode: host` to capture host interfaces and requires `cap_add: [NET_ADMIN, NET_RAW]` to write kernel iptables rules.*
-
----
-
-### Option B: Local Installation via Python
-
-1. **Clone and setup virtual environment:**
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   pip install -e .
-   ```
-
-2. **Initialize models & download GeoIP dataset:**
-   ```bash
-   python ml/train.py
-   python scripts/download_geoip.py
-   ```
-
-3. **Start the application using the CLI launcher:**
-   ```bash
-   # Run with raw promiscuous packet sniffing & OS firewall enabled (requires sudo/root)
-   sudo ddos-shield --sniff --firewall
-   ```
-
----
-
-## 🔗 Protecting Your Upstream Server
-
-To sit in front of an existing app server (e.g. running on port `3000`), launch DDoS Shield with the upstream flag:
-```bash
-ddos-shield --upstream http://localhost:3000 --firewall
-```
-Incoming requests on port `8000/proxy/*` are inspected; clean packets are forwarded to port `3000` with the validation header `X-DDoS-Shield: protected`, while flagged sources receive a `403 Access Blocked` page.
-
----
-
-## 🧪 Testing with the Simulator
-1. Open the simulator at `http://localhost:8000/simulator`.
-2. Input your shield server base URL and click **Validate Target Health** to verify connectivity.
-3. Choose an attack type (such as **TCP SYN Flood**) and click **Fire**.
-4. Observe the live packet evaluation loop and ensemble classification logs in the simulator terminal.
+License: MIT.

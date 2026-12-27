@@ -1,7 +1,8 @@
-# Known Limitations (Public Alpha)
+# Known limitations — native public alpha candidate
 
-1. **Network Agent (`shield-agent`):** `parse_ip_packet` is implemented and tested, but live NIC packet capture (`libpcap` / Aya eBPF) is not yet wired into `main.rs`.
-2. **Embedded Middleware Scope:** FastAPI/ASGI/WSGI middleware inspects HTTP request metadata only; it cannot access raw L3/L4 packets or stop volumetric attacks that saturate upstream bandwidth.
-3. **ML Auto-Invocation:** `ShieldEngine.predict_features` is exposed and validated, but `process_event` currently uses Layer-1 deterministic rules (`HybridDetector`) rather than invoking `ModelManager` automatically on every flow window.
-4. **Dashboard:** Uses 1-second polling rather than WebSockets/SSE; RBAC and TLS termination are not yet built into `shield-dashboard`.
-5. **CLI:** `init`, `validate`, `status`, and `benchmark` are implemented; `start` and `dashboard` subcommands are pending.
+1. Network agent: the Rust IPv4/IPv6 packet parser is tested; live NIC capture is not implemented in the native agent. Network15 inference is exercised using supplied events, not live NIC traffic.
+2. Middleware operates on HTTP request metadata. It cannot stop traffic that saturates an upstream link, nor provide verified kernel-level mitigation.
+3. HTTP6 and Network15 inference are asynchronous; model-quality evidence is synthetic. Public intrusion dataset validation and production false-positive evaluation are outstanding.
+4. The embedded dashboard polls; it has no built-in TLS or RBAC. It defaults to loopback, and the high-level Python API starts it without a bearer token. Native bearer authentication protects stats and threats, not the health/index endpoints. Do not expose it publicly.
+5. Legacy Python server, simulator, reverse proxy, distributed telemetry and firewall functionality are outside the verified native alpha scope.
+6. Full fuzzing, prolonged concurrency and soak testing, and production-grade protection are not established. The package is an alpha and should be evaluated in monitor mode on authorized services.

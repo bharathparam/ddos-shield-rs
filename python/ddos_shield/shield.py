@@ -38,12 +38,12 @@ class Shield:
             dashboard_port=dashboard_port,
         )
         self.engine = ShieldEngine(self.config)
-        self.ml_enabled = ml_enabled
-        self.dashboard = dashboard
-        self.dashboard_port = dashboard_port
+        self.ml_enabled = self.config.ml_enabled
+        self.dashboard = self.config.dashboard_enabled
+        self.dashboard_port = self.config.dashboard_port
         self.trusted_proxies = parse_trusted_proxies(trusted_proxies)
 
-        if ml_enabled:
+        if self.ml_enabled:
             resolved = model_path or self._bundled_model_path("ensemble.json")
             if resolved and os.path.exists(resolved):
                 self.engine.load_model(resolved)
@@ -63,7 +63,7 @@ class Shield:
     @classmethod
     def from_config(cls, path: str) -> "Shield":
         cfg = ShieldConfig.from_toml(path)
-        return cls(_config=cfg, mode=cfg.mode, dashboard_port=cfg.dashboard_port)
+        return cls(_config=cfg)
 
     def start(self) -> None:
         self.engine.start()
