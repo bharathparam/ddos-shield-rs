@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DDoS Attack Simulator & Target Verification Tool</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap');
+:root {
+  --bg: #0f172a;
+  --bg2: #1e293b;
+  --bgt: #334155;
+  --border: rgba(255, 255, 255, 0.1);
+  --border2: rgba(255, 255, 255, 0.2);
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --hint: #64748b;
+  --red: #E24B4A; --red-bg: #501313; --red-border: #791F1F; --red-text: #FCEBEB;
+  --amber: #EF9F27; --amber-bg: #412402; --amber-border: #633806; --amber-text: #FAEEDA;
+  --green: #97C459; --green-bg: #173404; --green-border: #27500A; --green-text: #EAF3DE;
+  --blue: #85B7EB; --blue-bg: #042C53; --blue-border: #0C447C; --blue-text: #E6F1FB;
+  --purple: #AFA9EC; --purple-bg: #26215C; --purple-border: #3C3489; --purple-text: #EEEDFE;
+  --teal: #5DCAA5; --teal-bg: #04342C; --teal-border: #085041; --teal-text: #E1F5EE;
+  --coral: #F0997B; --coral-bg: #4A1B0C; --coral-border: #712B13; --coral-text: #FAECE7;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Space Grotesk', sans-serif; background: #090d16; color: var(--text); padding: 16px; max-width: 1300px; margin: 0 auto; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 24px; border-bottom: 0.5px solid var(--border);
+  background: var(--bg); border-radius: 12px 12px 0 0;
+}
+.header-title { font-size: 20px; font-weight: 700; color: var(--text); letter-spacing: -.3px; }
+.header-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+.container { background: var(--bg); border: 0.5px solid var(--border); border-top: none; border-radius: 0 0 12px 12px; padding: 24px; }
+
+/* Target Server Config Card */
+.server-card {
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 12px; padding: 18px 20px; margin-bottom: 24px;
+}
+.server-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.server-inputs { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.input-group { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 220px; }
+.input-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-weight: 600; }
+.input-field {
+  background: var(--bg); border: 1px solid var(--border2); color: var(--text);
+  padding: 8px 12px; border-radius: 8px; font-size: 13px; font-family: 'JetBrains Mono', monospace;
+}
+.input-field:focus { outline: none; border-color: var(--blue); }
+
+.btn {
+  padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+  border: 1px solid transparent; transition: all .15s; font-family: 'Space Grotesk', sans-serif;
+}
+.btn-blue { background: var(--blue-bg); color: var(--blue-text); border-color: var(--blue-border); }
+.btn-blue:hover { filter: brightness(1.2); }
+.btn-green { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
+.btn-red { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
+
+/* Stats Grid */
+.sim-result-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 20px; }
+.sim-result-stat { background: var(--bg2); border: 0.5px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+.sim-result-num { font-size: 24px; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+.sim-result-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-top: 2px; }
+
+/* Control Row */
+.sim-controls {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 12px; padding: 16px; margin-bottom: 20px;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+.sim-select {
+  background: var(--bg); border: 0.5px solid var(--border2);
+  color: var(--text); padding: 6px 12px; border-radius: 6px;
+  font-size: 12px; font-family: 'JetBrains Mono', monospace;
+}
+
+/* Attack Cards */
+.sim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
+.sim-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 18px 16px; position: relative; overflow: hidden;
+  transition: all .2s;
+}
+.sim-card:hover { border-color: var(--card-color); transform: translateY(-2px); }
+.sim-card.active-attack { border-color: var(--card-color) !important; box-shadow: 0 0 15px var(--card-color); }
+.sim-icon { font-size: 28px; margin-bottom: 8px; display: block; }
+.sim-name { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.sim-desc { font-size: 11px; color: var(--muted); line-height: 1.5; margin-bottom: 12px; min-height: 33px; }
+.sim-meta { display: flex; gap: 6px; margin-bottom: 14px; }
+.sim-pill { font-size: 10px; padding: 2px 7px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; }
+.sim-launch-btn {
+  width: 100%; padding: 9px; border-radius: 8px; border: none;
+  font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s;
+  font-family: 'Space Grotesk', sans-serif;
+}
+.sim-launch-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Terminal */
+.sim-terminal {
+  background: #060a12; border: 0.5px solid var(--border);
+  border-radius: 10px; font-family: 'JetBrains Mono', monospace;
+  font-size: 12px; line-height: 1.7; overflow: hidden;
+}
+.sim-terminal-bar {
+  background: var(--bg2); padding: 10px 16px; border-bottom: 0.5px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sim-terminal-body { padding: 14px 16px; height: 260px; overflow-y: auto; }
+.term-line { display: flex; gap: 10px; margin: 3px 0; }
+.term-ts { color: var(--hint); font-size: 11px; min-width: 65px; }
+.term-tag { padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 700; min-width: 55px; text-align: center; }
+.tag-send { background: var(--blue-bg); color: var(--blue-text); }
+.tag-attack { background: var(--red-bg); color: var(--red-text); }
+.tag-block { background: var(--green-bg); color: var(--green-text); }
+.tag-allow { background: var(--teal-bg); color: var(--teal-text); }
+.tag-info { background: var(--amber-bg); color: var(--amber-text); }
+
+::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header-title">⚡ DDoS Shield Standalone Attack Simulator</div>
+    <div class="header-sub">Validate AI Packet Inspection & Test Any DDoS Shield Server Endpoint</div>
+  </div>
+  <a href="/" target="_blank" style="color:var(--blue);text-decoration:none;font-size:13px;font-weight:600;display:flex;align-items:center;gap:4px">
+    📊 Back to Main Dashboard ↗
+  </a>
+</div>
+
+<div class="container">
+  <!-- Target Server Configuration -->
+  <div class="server-card">
+    <div class="server-title">
+      🎯 Target DDoS Shield Server Attachment
+      <span id="target-status" style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--amber-bg);color:var(--amber-text)">UNCHECKED</span>
+    </div>
+    <div class="server-inputs">
+      <div class="input-group">
+        <label class="input-label">Target Shield Host / Base URL</label>
+        <input type="text" id="target-url" class="input-field" value="http://localhost:8000" placeholder="e.g. http://localhost:8000 or https://your-render-app.onrender.com">
+      </div>
+      <div class="input-group" style="flex:0.6">
+        <label class="input-label">API Key (Optional for Dev)</label>
+        <input type="text" id="target-key" class="input-field" placeholder="shield_xxxxxxxxxxxx">
+      </div>
+      <button class="btn btn-blue" onclick="testConnection()" style="margin-top:16px">🔗 Validate Target Health</button>
+    </div>
+  </div>
+
+  <!-- Live Stats Header -->
+  <div class="sim-result-bar">
+    <div class="sim-result-stat">
+      <div class="sim-result-num" id="sim-total" style="color:var(--blue)">0</div>
+      <div class="sim-result-label">Total Requests</div>
+    </div>
+    <div class="sim-result-stat">
+      <div class="sim-result-num" id="sim-detected" style="color:var(--red)">0</div>
+      <div class="sim-result-label">Attacks Detected</div>
+    </div>
+    <div class="sim-result-stat">
+      <div class="sim-result-num" id="sim-blocked" style="color:var(--green)">0</div>
+      <div class="sim-result-label">Blocked / Mitigated</div>
+    </div>
+    <div class="sim-result-stat">
+      <div class="sim-result-num" id="sim-allowed" style="color:var(--amber)">0</div>
+      <div class="sim-result-label">Passed / Allowed</div>
+    </div>
+    <div class="sim-result-stat">
+      <div class="sim-result-num" id="sim-rate" style="color:var(--teal)">0%</div>
+      <div class="sim-result-label">Detection Efficiency</div>
+    </div>
+  </div>
+
+  <!-- Attack Controls -->
+  <div class="sim-controls">
+    <div>
+      <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px">SOURCE IP INJECTION</div>
+      <select class="sim-select" id="sim-ip">
+        <option value="45.33.32.156">45.33.32.156 (Known Attacker)</option>
+        <option value="103.21.244.0">103.21.244.0 (Botnet Node)</option>
+        <option value="185.220.101.1">185.220.101.1 (TOR Exit Node)</option>
+        <option value="198.51.100.99">198.51.100.99 (Clean IP)</option>
+        <option value="random">🎲 Randomize per packet</option>
+      </select>
+    </div>
+    <div>
+      <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px">WAVE BURST SIZE</div>
+      <select class="sim-select" id="sim-waves">
+        <option value="1">1 Packet (Single Shot)</option>
+        <option value="5">5 Packets Burst</option>
+        <option value="10" selected>10 Packets Wave</option>
+        <option value="25">25 Packets Wave</option>
+        <option value="50">50 Packets Heavy Flood</option>
+      </select>
+    </div>
+    <div>
+      <div style="font-size:11px;color:var(--muted);font-weight:600;margin-bottom:4px">PACKET INTERVAL</div>
+      <select class="sim-select" id="sim-delay">
+        <option value="0">0ms (Instant Burst)</option>
+        <option value="100" selected>100ms Interval</option>
+        <option value="300">300ms Interval</option>
+        <option value="1000">1s Interval</option>
+      </select>
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn btn-red" id="burst-btn" onclick="toggleBurstMode()">🔁 Start Auto-Attack Loop</button>
+    <button class="btn btn-blue" onclick="clearTerminal()">✕ Clear Output</button>
+  </div>
+
+  <!-- Attack Type Grid -->
+  <div class="sim-grid">
+    <!-- SYN Flood -->
+    <div class="sim-card" id="card-syn" style="--card-color:var(--red)">
+      <span class="sim-icon">🌊</span>
+      <div class="sim-name">TCP SYN Flood</div>
+      <div class="sim-desc">Floods TCP half-open connections. High pps (75k+) and elevated syn_ratio (>3.0).</div>
+      <div class="sim-meta">
+        <span class="sim-pill" style="background:var(--red-bg);color:var(--red-text)">75k pps</span>
+        <span class="sim-pill" style="background:var(--bg);color:var(--muted)">Layer 4</span>
+      </div>
+      <button class="sim-launch-btn" style="background:var(--red-bg);color:var(--red-text);border:1px solid var(--red-border)" onclick="launchAttack('SYN_FLOOD')">⚡ Fire SYN Flood</button>
+    </div>
+
+    <!-- UDP Amplification -->
+    <div class="sim-card" id="card-udp" style="--card-color:var(--purple)">
+      <span class="sim-icon">📡</span>
+      <div class="sim-name">UDP Amplification</div>
+      <div class="sim-desc">Reflected high-byte payloads. High pps (40k+) and udp_ratio (>0.9).</div>
+      <div class="sim-meta">
+        <span class="sim-pill" style="background:var(--purple-bg);color:var(--purple-text)">1400 bytes/pkt</span>
+        <span class="sim-pill" style="background:var(--bg);color:var(--muted)">UDP Reflect</span>
+      </div>
+      <button class="sim-launch-btn" style="background:var(--purple-bg);color:var(--purple-text);border:1px solid var(--purple-border)" onclick="launchAttack('UDP_AMPLIFICATION')">⚡ Fire UDP Amp</button>
+    </div>
+
+    <!-- HTTP Flood -->
+    <div class="sim-card" id="card-http" style="--card-color:var(--blue)">
+      <span class="sim-icon">🌐</span>
+      <div class="sim-name">HTTP L7 Flood</div>
+      <div class="sim-desc">High volume web requests hitting application endpoints. High rps (15k+).</div>
+      <div class="sim-meta">
+        <span class="sim-pill" style="background:var(--blue-bg);color:var(--blue-text)">18k rps</span>
+        <span class="sim-pill" style="background:var(--bg);color:var(--muted)">Layer 7</span>
+      </div>
+      <button class="sim-launch-btn" style="background:var(--blue-bg);color:var(--blue-text);border:1px solid var(--blue-border)" onclick="launchAttack('HTTP_FLOOD')">⚡ Fire HTTP Flood</button>
+    </div>
+
+    <!-- Slowloris -->
+    <div class="sim-card" id="card-slow" style="--card-color:var(--amber)">
+      <span class="sim-icon">🐢</span>
+      <div class="sim-name">Slowloris Exhaustion</div>
+      <div class="sim-desc">Low pps, long connection duration (>90s) keeping server thread pools occupied.</div>
+      <div class="sim-meta">
+        <span class="sim-pill" style="background:var(--amber-bg);color:var(--amber-text)">Low pps</span>
+        <span class="sim-pill" style="background:var(--bg);color:var(--muted)">Thread Hold</span>
+      </div>
+      <button class="sim-launch-btn" style="background:var(--amber-bg);color:var(--amber-text);border:1px solid var(--amber-border)" onclick="launchAttack('SLOWLORIS')">⚡ Fire Slowloris</button>
+    </div>
+
+    <!-- DNS Flood -->
+    <div class="sim-card" id="card-dns" style="--card-color:var(--teal)">
+      <span class="sim-icon">🔍</span>
+      <div class="sim-name">DNS Query Flood</div>
+      <div class="sim-desc">Massive UDP/53 queries hitting DNS resolvers causing resolution timeout.</div>
+      <div class="sim-meta">
+        <span class="sim-pill" style="background:var(--teal-bg);color:var(--teal-text)">30k qps</span>
+        <span class="sim-pill" style="background:var(--bg);color:var(--muted)">DNS UDP</span>
+      </div>
+      <button class="sim-launch-btn" style="background:var(--teal-bg);color:var(--teal-text);border:1px solid var(--teal-border)" onclick="launchAttack('DNS_FLOOD')">⚡ Fire DNS Flood</button>
+    </div>
+
+    <!-- ICMP Flood -->
+    <div class="sim-card" id="card-icmp" style="--card-color:var(--coral)">
+      <span class="sim-icon">🏓</span>
+      <div class="sim-name">ICMP Ping Flood</div>
+      <div class="sim-desc">Saturates raw network bandwidth with continuous ping echo requests.</div>
+      <div class="sim-meta">
+        <span class="sim-pill" style="background:var(--coral-bg);color:var(--coral-text)">90k pps</span>
+        <span class="sim-pill" style="background:var(--bg);color:var(--muted)">ICMP Raw</span>
+      </div>
+      <button class="sim-launch-btn" style="background:var(--coral-bg);color:var(--coral-text);border:1px solid var(--coral-border)" onclick="launchAttack('ICMP_FLOOD')">⚡ Fire ICMP Flood</button>
+    </div>
+  </div>
+
+  <!-- Live Terminal Inspection Output -->
+  <div class="sim-terminal">
+    <div class="sim-terminal-bar">
+      <span>🖥️ REAL-TIME PACKET INSPECTION & MODEL VERIFICATION LOG</span>
+      <span id="term-status" style="font-size:11px;color:var(--muted)">READY</span>
+    </div>
+    <div class="sim-terminal-body" id="terminal-body">
+      <div class="term-line">
+        <span class="term-ts">00:00:00</span>
+        <span class="term-tag tag-info">READY</span>
+        <span>Attack Simulator initialized. Click "Validate Target Health" or launch an attack above.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Automatically set target URL input to current host address on load
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' && window.location.origin) {
+    document.getElementById('target-url').value = window.location.origin;
+  }
+});
+
+function getTargetUrl() {
+  return document.getElementById('target-url').value.replace(/\/$/, '');
+}
+
+function getHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  const key = document.getElementById('target-key').value.trim();
+  if (key) headers['Authorization'] = `Bearer ${key}`;
+  return headers;
+}
+
+function timestamp() {
+  return new Date().toLocaleTimeString('en-US', { hour12: false });
+}
+
+function log(tag, tagClass, message) {
+  const body = document.getElementById('terminal-body');
+  const line = document.createElement('div');
+  line.className = 'term-line';
+  line.innerHTML = `
+    <span class="term-ts">${timestamp()}</span>
+    <span class="term-tag ${tagClass}">${tag}</span>
+    <span>${message}</span>
+  `;
+  body.appendChild(line);
+  body.scrollTop = body.scrollHeight;
+}
+
+function clearTerminal() {
+  document.getElementById('terminal-body').innerHTML = '';
+  simStats = { total: 0, detected: 0, blocked: 0, allowed: 0 };
+  updateStats();
+}
+
+let simStats = { total: 0, detected: 0, blocked: 0, allowed: 0 };
+function updateStats() {
+  document.getElementById('sim-total').textContent = simStats.total;
+  document.getElementById('sim-detected').textContent = simStats.detected;
+  document.getElementById('sim-blocked').textContent = simStats.blocked;
+  document.getElementById('sim-allowed').textContent = simStats.allowed;
+  const rate = simStats.total > 0 ? Math.round((simStats.detected / simStats.total) * 100) : 0;
+  document.getElementById('sim-rate').textContent = rate + '%';
+}
+
+async function testConnection() {
+  const url = `${getTargetUrl()}/health`;
+  log('PING', 'tag-send', `Connecting to target health endpoint: ${url}`);
+  try {
+    const res = await fetch(url, { headers: getHeaders() });
+    if (res.ok) {
+      const data = await res.json();
+      document.getElementById('target-status').textContent = 'ONLINE';
+      document.getElementById('target-status').style.background = 'var(--green-bg)';
+      document.getElementById('target-status').style.color = 'var(--green-text)';
+      log('HEALTH', 'tag-block', `Target online! ML Active: ${data.ml_inference_active}, DB: ${data.db_active}, Status: ${data.status}`);
+    } else {
+      throw new Error(`HTTP ${res.status}`);
+    }
+  } catch (e) {
+    document.getElementById('target-status').textContent = 'OFFLINE / UNREACHABLE';
+    document.getElementById('target-status').style.background = 'var(--red-bg)';
+    document.getElementById('target-status').style.color = 'var(--red-text)';
+    log('ERROR', 'tag-attack', `Connection failed to ${url}: ${e.message}`);
+  }
+}
+
+const ATTACK_PAYLOADS = {
+  SYN_FLOOD: () => ({
+    source_ip: getIp(),
+    packets_per_sec: 75000 + Math.random() * 20000,
+    bytes_per_packet: 64,
+    syn_count: 70000 + Math.random() * 10000,
+    syn_ratio: 4.0 + Math.random() * 1.5,
+    udp_ratio: 0.01
+  }),
+  UDP_AMPLIFICATION: () => ({
+    source_ip: getIp(),
+    packets_per_sec: 40000 + Math.random() * 15000,
+    bytes_per_packet: 1400,
+    syn_ratio: 0.01,
+    udp_ratio: 0.92 + Math.random() * 0.07
+  }),
+  HTTP_FLOOD: () => ({
+    source_ip: getIp(),
+    packets_per_sec: 15000 + Math.random() * 8000,
+    bytes_per_packet: 380,
+    syn_ratio: 0.8,
+    udp_ratio: 0.02
+  }),
+  SLOWLORIS: () => ({
+    source_ip: getIp(),
+    packets_per_sec: 800,
+    bytes_per_packet: 200,
+    syn_ratio: 1.8,
+    flow_duration: 120
+  }),
+  DNS_FLOOD: () => ({
+    source_ip: getIp(),
+    packets_per_sec: 30000,
+    bytes_per_packet: 75,
+    syn_ratio: 0.1,
+    udp_ratio: 0.9
+  }),
+  ICMP_FLOOD: () => ({
+    source_ip: getIp(),
+    packets_per_sec: 90000,
+    bytes_per_packet: 64,
+    syn_ratio: 0.01,
+    udp_ratio: 0.01
+  })
+};
+
+const RANDOM_IPS = ['45.33.32.156', '103.21.244.0', '185.220.101.1', '198.51.100.99', '1.0.1.0'];
+function getIp() {
+  const sel = document.getElementById('sim-ip').value;
+  if (sel === 'random') return RANDOM_IPS[Math.floor(Math.random() * RANDOM_IPS.length)];
+  return sel;
+}
+
+async function sendPacket(type) {
+  const payload = ATTACK_PAYLOADS[type]();
+  const endpoint = `${getTargetUrl()}/api/v1/analyze/traffic`;
+  
+  log('SEND', 'tag-send', `→ ${type} packet to ${endpoint} | IP: ${payload.source_ip} | pps: ${Math.round(payload.packets_per_sec)}`);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    simStats.total++;
+
+    if (data.is_attack) {
+      simStats.detected++;
+      if (data.action === 'BLOCK_IP' || data.action === 'BLACKHOLE') simStats.blocked++;
+      const votes = data.model_votes ? `RF:${data.model_votes.rf?'✓':'✗'} XGB:${data.model_votes.xgb?'✓':'✗'} LSTM:${data.model_votes.lstm?'✓':'✗'}` : '';
+      log('ATTACK', 'tag-attack', `🛡️ DETECTED! ${data.attack_type} | Confidence: ${Math.round(data.confidence*100)}% | Action: ${data.action} | Votes: [${votes}]`);
+    } else {
+      simStats.allowed++;
+      log('ALLOW', 'tag-allow', `✓ CLEAN / ALLOWED | Type: ${data.attack_type} | Confidence: ${Math.round(data.confidence*100)}%`);
+    }
+  } catch (e) {
+    log('ERROR', 'tag-attack', `Simulation failed: ${e.message}`);
+  }
+  updateStats();
+}
+
+async function launchAttack(type) {
+  const waves = parseInt(document.getElementById('sim-waves').value);
+  const delay = parseInt(document.getElementById('sim-delay').value);
+  
+  log('WAVE', 'tag-info', `Starting ${waves}-packet burst simulation for ${type}...`);
+  for (let i = 0; i < waves; i++) {
+    await sendPacket(type);
+    if (delay > 0 && i < waves - 1) await new Promise(r => setTimeout(r, delay));
+  }
+}
+
+let burstLoop = null;
+function toggleBurstMode() {
+  const btn = document.getElementById('burst-btn');
+  if (burstLoop) {
+    clearInterval(burstLoop);
+    burstLoop = null;
+    btn.textContent = '🔁 Start Auto-Attack Loop';
+    btn.className = 'btn btn-red';
+    log('STOP', 'tag-info', 'Auto-attack loop stopped.');
+  } else {
+    btn.textContent = '⏹ Stop Auto-Attack Loop';
+    btn.className = 'btn btn-green';
+    log('START', 'tag-info', 'Auto-attack loop running (firing random attack vectors every 1.5s)...');
+    const types = Object.keys(ATTACK_PAYLOADS);
+    burstLoop = setInterval(() => {
+      const type = types[Math.floor(Math.random() * types.length)];
+      sendPacket(type);
+    }, 1500);
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[package]
+name = "shield-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Optional standalone network-level packet parser and telemetry agent"
+
+[dependencies]
+shield-core = { path = "../shield-core" }
+shield-detection = { path = "../shield-detection" }

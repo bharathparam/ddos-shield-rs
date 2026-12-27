@@ -1,0 +1,45 @@
+version: "3.9"
+
+services:
+  # ── DDoS Shield AI Engine & Packet Inspector ──────────────────────────
+  shield:
+    build: .
+    container_name: ddos-shield-app
+    restart: always
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:///./ddos_audit.db
+      - REDIS_URL=redis://redis:6379/0
+      - DEV_MODE=${DEV_MODE:-true}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change-this-in-production}
+      - UPSTREAM_URL=${UPSTREAM_URL:-}
+      - FIREWALL_ENABLED=${FIREWALL_ENABLED:-false}
+      - SNIFF_ENABLED=${SNIFF_ENABLED:-false}
+      - CONFIDENCE_THRESHOLD=${CONFIDENCE_THRESHOLD:-0.85}
+    volumes:
+      - ./ml/models:/app/ml/models
+      - ./data:/app/data
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_started
+    cap_add:
+      - NET_ADMIN  # Gives container permission to write real iptables firewall rules
+      - NET_RAW    # Gives container permission to capture raw promiscuous network packets
+
+  # ── Redis Cache & Blacklist Store ─────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: ddos-redis
+    restart: always
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:

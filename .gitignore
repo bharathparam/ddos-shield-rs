@@ -1,0 +1,59 @@
+
+# Rust
+target/
+
+# Python
+.release-venv/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Build artifacts
+dist/
+dist-archive/
+build/
+*.whl
+
+# Frontend
+node_modules/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# macOS
+.DS_Store
+# Rust
+target/
+
+# Python
+.release-venv/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Build artifacts
+dist/
+dist-archive/
+build/
+*.whl
+
+# Frontend
+node_modules/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# macOS
+.DS_Store

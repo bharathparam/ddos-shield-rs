@@ -1,0 +1,17 @@
+.git
+.gitignore
+.venv
+.pytest_cache
+__pycache__
+*.pyc
+*.db
+*.log
+*.whl
+dist
+build
+ddos_shield_ai.egg-info
+frontend/node_modules
+frontend/dist
+frontend/.vite
+node_modules
+tests

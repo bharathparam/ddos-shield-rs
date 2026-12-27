@@ -1,0 +1,13 @@
+[package]
+name = "shield-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core types, configuration, and bounded processing engine for DDoS Shield AI"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+thiserror = "1.0"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"

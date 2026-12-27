@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/shield-core",
+    "crates/shield-detection",
+    "crates/shield-inference",
+    "crates/shield-dashboard",
+    "crates/shield-mitigation",
+    "crates/shield-agent",
+    "bindings/python",
+]
+
+[workspace.package]
+version = "2.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["AI DDoS Protection Team"]

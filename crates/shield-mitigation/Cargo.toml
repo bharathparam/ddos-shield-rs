@@ -1,0 +1,12 @@
+[package]
+name = "shield-mitigation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Token-bucket rate limiting, temporary IP blocks, allowlist/denylist, and audit logging"
+
+[dependencies]
+shield-core = { path = "../shield-core" }
+dashmap = "6.1"
+parking_lot = "0.12"
+serde = { version = "1.0", features = ["derive"] }

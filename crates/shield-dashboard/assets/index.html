@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DDoS Shield AI — SOC Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --card: #131a26; --border: #1e293b;
+      --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+      --ok: #22c55e; --warn: #f59e0b; --crit: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-bottom: 1px solid var(--border); padding-bottom: 16px; }
+    h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 10px; }
+    .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; background: rgba(34,197,94,0.15); color: var(--ok); border: 1px solid rgba(34,197,94,0.3); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+    .label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .val { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border); font-size: 0.875rem; }
+    th { color: var(--muted); font-weight: 600; background: rgba(255,255,255,0.02); }
+    .sev-Critical { color: var(--crit); font-weight: 600; }
+    .sev-High { color: var(--warn); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DDoS Shield AI <span class="badge" id="status-badge">CONNECTING</span></h1>
+    <div style="color: var(--muted); font-size: 0.85rem;">Native Rust Engine Telemetry</div>
+  </header>
+  <div class="grid">
+    <div class="card"><div class="label">Events Received</div><div class="val" id="ev-rx">0</div></div>
+    <div class="card"><div class="label">Events Processed</div><div class="val" id="ev-proc">0</div></div>
+    <div class="card"><div class="label">Events Dropped</div><div class="val" id="ev-drop">0</div></div>
+    <div class="card"><div class="label">Active Flows</div><div class="val" id="flows">0</div></div>
+    <div class="card"><div class="label">Queue Depth</div><div class="val" id="q-depth">0</div></div>
+    <div class="card"><div class="label">Uptime (s)</div><div class="val" id="uptime">0</div></div>
+  </div>
+  <h2 style="font-size: 1.05rem; margin-bottom: 12px;">Recent Threat Events</h2>
+  <table>
+    <thead><tr><th>Time (ms)</th><th>Source IP</th><th>Threat</th><th>Severity</th><th>Confidence</th><th>Action</th><th>Reason</th></tr></thead>
+    <tbody id="threats-body"><tr><td colspan="7" style="color:var(--muted)">No threats detected yet.</td></tr></tbody>
+  </table>
+  <script>
+    function updateStats(s) {
+      document.getElementById('ev-rx').textContent = s.events_received ?? 0;
+      document.getElementById('ev-proc').textContent = s.events_processed ?? 0;
+      document.getElementById('ev-drop').textContent = s.events_dropped ?? 0;
+      document.getElementById('flows').textContent = s.active_flows ?? 0;
+      document.getElementById('q-depth').textContent = s.queue_depth ?? 0;
+      document.getElementById('uptime').textContent = s.uptime_secs ?? 0;
+      document.getElementById('status-badge').textContent = 'LIVE';
+    }
+    async function refreshThreats() {
+      try {
+        const res = await fetch('/api/threats');
+        const list = await res.json();
+        const tbody = document.getElementById('threats-body');
+        if (!list.length) return;
+        tbody.innerHTML = list.map(t => `<tr>
+          <td>${t.timestamp_ms}</td><td>${t.source_ip}</td><td>${t.threat_type}</td>
+          <td class="sev-${t.severity}">${t.severity}</td><td>${(t.confidence * 100).toFixed(1)}%</td>
+          <td>${t.applied_action}</td><td>${t.reason}</td></tr>`).join('');
+      } catch {}
+    }
+    async function poll() {
+      try {
+        const r = await fetch('/api/stats');
+        if (r.ok) updateStats(await r.json());
+      } catch {}
+      refreshThreats();
+    }
+    poll();
+    setInterval(poll, 1000);
+  </script>
+</body>
+</html>

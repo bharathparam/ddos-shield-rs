@@ -1,0 +1,21 @@
+[package]
+name = "ddos-shield-native"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PyO3 Python bindings for DDoS Shield AI"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["extension-module", "abi3-py39"] }
+shield-core = { path = "../../crates/shield-core" }
+shield-detection = { path = "../../crates/shield-detection" }
+shield-inference = { path = "../../crates/shield-inference" }
+shield-dashboard = { path = "../../crates/shield-dashboard" }
+shield-mitigation = { path = "../../crates/shield-mitigation" }
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+dashmap = "6.1"

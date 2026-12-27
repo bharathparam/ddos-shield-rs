@@ -1,0 +1,11 @@
+[package]
+name = "shield-detection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sharded flow tracking, sliding-window feature extraction, and hybrid rule/statistical detection"
+
+[dependencies]
+shield-core = { path = "../shield-core" }
+dashmap = "6.1"
+parking_lot = "0.12"

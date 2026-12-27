@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI-Based DDoS Detection & Protection System</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;700&display=swap');
+:root {
+  --bg: var(--color-background-primary, #0f172a);
+  --bg2: var(--color-background-secondary, #1e293b);
+  --bgt: var(--color-background-tertiary, #334155);
+  --border: var(--color-border-tertiary, rgba(255, 255, 255, 0.1));
+  --border2: var(--color-border-secondary, rgba(255, 255, 255, 0.2));
+  --text: var(--color-text-primary, #f8fafc);
+  --muted: var(--color-text-secondary, #94a3b8);
+  --hint: var(--color-text-tertiary, #64748b);
+  --red: #E24B4A; --red-bg: #501313; --red-border: #791F1F; --red-text: #FCEBEB;
+  --amber: #EF9F27; --amber-bg: #412402; --amber-border: #633806; --amber-text: #FAEEDA;
+  --green: #97C459; --green-bg: #173404; --green-border: #27500A; --green-text: #EAF3DE;
+  --blue: #85B7EB; --blue-bg: #042C53; --blue-border: #0C447C; --blue-text: #E6F1FB;
+  --purple: #AFA9EC; --purple-bg: #26215C; --purple-border: #3C3489; --purple-text: #EEEDFE;
+  --teal: #5DCAA5; --teal-bg: #04342C; --teal-border: #085041; --teal-text: #E1F5EE;
+  --coral: #F0997B; --coral-bg: #4A1B0C; --coral-border: #712B13; --coral-text: #FAECE7;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Space Grotesk', sans-serif; background: #090d16; color: var(--text); padding: 12px; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 24px 16px; border-bottom: 0.5px solid var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.shield-icon {
+  width: 38px; height: 38px; border-radius: 10px;
+  background: var(--red-bg); border: 0.5px solid var(--red-border);
+  display: flex; align-items: center; justify-content: center;
+}
+.shield-icon svg { width: 20px; height: 20px; }
+.header-title { font-size: 17px; font-weight: 700; color: var(--text); letter-spacing: -.3px; }
+.header-sub { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.live-badge {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--red-bg); border: 0.5px solid var(--red-border);
+  padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--red-text);
+}
+.status-indicator {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--green);
+  display: inline-block; transition: background-color 0.3s;
+}
+.status-indicator.disconnected { background: var(--red); }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--red); animation: pulse 1.4s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(1.3); } }
+
+.nav {
+  display: flex; gap: 2px; padding: 10px 24px 0;
+  border-bottom: 0.5px solid var(--border);
+}
+.nav-tab {
+  padding: 8px 14px; font-size: 13px; font-weight: 500; cursor: pointer;
+  border-radius: 6px 6px 0 0; color: var(--muted);
+  border: none; background: transparent; transition: all .15s;
+  border-bottom: 2px solid transparent; margin-bottom: -0.5px;
+}
+.nav-tab:hover { color: var(--text); }
+.nav-tab.active { color: var(--text); border-bottom: 2px solid var(--red); }
+
+.panel { display: none; padding: 20px 24px; }
+.panel.active { display: block; }
+
+.metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+.metric-card {
+  background: var(--bg2); border-radius: 10px; padding: 14px 16px;
+  border: 0.5px solid var(--border);
+}
+.metric-label { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .5px; }
+.metric-value { font-size: 26px; font-weight: 700; color: var(--text); margin: 4px 0 2px; font-family: 'JetBrains Mono', monospace; }
+.metric-delta { font-size: 12px; }
+.metric-delta.up { color: var(--red); }
+.metric-delta.down { color: var(--green); }
+.metric-delta.neutral { color: var(--muted); }
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.card {
+  background: var(--bg); border: 0.5px solid var(--border);
+  border-radius: 12px; padding: 16px;
+}
+.card-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+.card-title-badge {
+  font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 4px;
+}
+
+/* Traffic chart */
+.chart-wrap { position: relative; height: 140px; width: 100%; }
+#trafficChart { position: absolute; inset: 0; }
+
+/* Attack log */
+.log-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+.log-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border-radius: 7px; background: var(--bg2); border: 0.5px solid var(--border);
+  font-size: 12px;
+}
+.log-sev {
+  padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 600;
+  min-width: 44px; text-align: center;
+}
+.sev-crit { background: var(--red-bg); color: var(--red-text); border: 0.5px solid var(--red-border); }
+.sev-warn { background: var(--amber-bg); color: var(--amber-text); border: 0.5px solid var(--amber-border); }
+.sev-info { background: var(--blue-bg); color: var(--blue-text); border: 0.5px solid var(--blue-border); }
+.sev-block { background: var(--green-bg); color: var(--green-text); border: 0.5px solid var(--green-border); }
+.log-ip { font-family: 'JetBrains Mono', monospace; color: var(--muted); min-width: 110px; }
+.log-type { color: var(--text); font-weight: 500; flex: 1; }
+.log-time { color: var(--hint); font-size: 11px; }
+
+/* ML model panel */
+.model-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.model-card {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 10px; padding: 14px;
+}
+.model-name { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.model-badge { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 4px; margin-bottom: 8px; }
+.stat-row { display: flex; justify-content: space-between; align-items: center; margin: 4px 0; }
+.stat-label { font-size: 11px; color: var(--muted); }
+.stat-val { font-size: 12px; font-family: 'JetBrains Mono', monospace; font-weight: 500; color: var(--text); }
+.progress-bar { height: 5px; border-radius: 3px; background: var(--bg); overflow: hidden; margin: 2px 0 6px; }
+.progress-fill { height: 100%; border-radius: 3px; transition: width .3s; }
+.fill-green { background: var(--green); }
+.fill-blue { background: var(--blue); }
+.fill-purple { background: var(--purple); }
+.fill-amber { background: var(--amber); }
+.fill-teal { background: var(--teal); }
+.fill-red { background: var(--red); }
+.fill-coral { background: var(--coral); }
+
+/* Confusion matrix */
+.cm-grid { display: grid; grid-template-columns: auto 1fr 1fr; gap: 3px; font-size: 11px; }
+.cm-label { display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; color: var(--muted); font-weight: 500; }
+.cm-cell {
+  border-radius: 5px; padding: 10px 4px; text-align: center;
+  font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 700;
+}
+.cm-tp { background: var(--green-bg); color: var(--green-text); }
+.cm-tn { background: var(--green-bg); color: var(--green-text); }
+.cm-fp { background: var(--amber-bg); color: var(--amber-text); }
+.cm-fn { background: var(--red-bg); color: var(--red-text); }
+.cm-header { text-align: center; color: var(--muted); font-weight: 600; padding: 4px; }
+
+/* Feature importance */
+.feat-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+.feat-name { font-size: 11px; color: var(--muted); min-width: 150px; }
+.feat-bar-wrap { flex: 1; height: 8px; background: var(--bg2); border-radius: 4px; overflow: hidden; }
+.feat-bar { height: 100%; border-radius: 4px; }
+.feat-pct { font-size: 11px; font-family: 'JetBrains Mono', monospace; color: var(--text); min-width: 36px; text-align: right; }
+
+/* Architecture panel */
+.arch-phase {
+  display: flex; gap: 12px; padding: 14px; border-radius: 10px;
+  background: var(--bg2); border: 0.5px solid var(--border);
+  margin-bottom: 10px; cursor: pointer; transition: border-color .15s;
+  align-items: flex-start;
+}
+.arch-phase:hover { border-color: var(--border2); }
+.arch-num {
+  width: 28px; height: 28px; border-radius: 7px; display: flex;
+  align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; font-family: 'JetBrains Mono', monospace;
+  flex-shrink: 0;
+}
+.arch-content { flex: 1; }
+.arch-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.arch-desc { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.arch-tech { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.tech-pill {
+  font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 500;
+  background: var(--bg); border: 0.5px solid var(--border2); color: var(--muted);
+  font-family: 'JetBrains Mono', monospace;
+}
+.arch-arrow { text-align: center; color: var(--hint); font-size: 16px; margin: -2px 0; }
+
+/* API panel */
+.api-block { margin-bottom: 14px; }
+.api-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.method-badge {
+  font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+}
+.method-post { background: var(--green-bg); color: var(--green-text); }
+.method-get { background: var(--blue-bg); color: var(--blue-text); }
+.method-ws { background: var(--purple-bg); color: var(--purple-text); }
+.method-del { background: var(--red-bg); color: var(--red-text); }
+.api-path { font-size: 13px; font-family: 'JetBrains Mono', monospace; color: var(--text); }
+.api-desc { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.code-block {
+  background: var(--bg2); border: 0.5px solid var(--border);
+  border-radius: 8px; padding: 12px; font-size: 11px;
+  font-family: 'JetBrains Mono', monospace; color: var(--muted); line-height: 1.7;
+  overflow-x: auto;
+}
+.code-key { color: var(--blue); }
+.code-str { color: var(--green); }
+.code-num { color: var(--amber); }
+.code-bool { color: var(--purple); }
+.code-comment { color: var(--hint); font-style: italic; }
+
+/* Attack type doughnut */
+.donut-wrap { display: flex; align-items: center; gap: 20px; }
+.donut-legend { flex: 1; }
+.legend-item { display: flex; align-items: center; gap: 7px; margin: 5px 0; font-size: 12px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+/* Geo heatmap */
+.geo-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 0.5px solid var(--border); }
+.geo-country { font-size: 12px; color: var(--text); font-weight: 500; }
+.geo-bar-wrap { width: 100px; height: 6px; background: var(--bg2); border-radius: 3px; overflow: hidden; margin: 0 8px; }
+.geo-bar { height: 100%; border-radius: 3px; }
+.geo-count { font-size: 12px; font-family: 'JetBrains Mono', monospace; color: var(--muted); }
+
+/* Status indicators */
+.status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.status-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--bg2); border-radius: 7px; border: 0.5px solid var(--border); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.status-label { font-size: 12px; color: var(--muted); flex: 1; }
+.status-state { font-size: 11px; font-weight: 600; }
+
+/* Threshold controls */
+.slider-row { margin: 10px 0; }
+.slider-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.slider-val { font-family: 'JetBrains Mono', monospace; color: var(--text); font-weight: 500; }
+input[type=range] { width: 100%; }
+
+.action-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 7px; font-size: 12px; font-weight: 500;
+  border: 0.5px solid var(--border2); background: var(--bg2); color: var(--text);
+  cursor: pointer; transition: all .15s; margin-right: 6px; margin-top: 8px;
+}
+.action-btn:hover { background: var(--bg); border-color: var(--text); }
+.action-btn.danger { background: var(--red-bg); color: var(--red-text); border-color: var(--red-border); }
+.action-btn.success { background: var(--green-bg); color: var(--green-text); border-color: var(--green-border); }
+
+.section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 16px 0 8px; }
+
+::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div style="background: var(--bg); border: 0.5px solid var(--border); border-radius: 14px; overflow: hidden;">
+  <div class="header">
+    <div class="header-left">
+      <div class="shield-icon">
+        <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M10 2L3 5V10C3 14.4 6 18.1 10 19C14 18.1 17 14.4 17 10V5L10 2Z" stroke="var(--red)" stroke-width="1.5" stroke-linejoin="round" fill="var(--red-bg)"/>
+          <path d="M7 10L9 12L13 8" stroke="var(--red)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="header-title">AI-Based DDoS Detection & Protection</div>
+        <div class="header-sub">FastAPI + ML — Real-time Threat Intelligence Platform</div>
+      </div>
+    </div>
+    <div class="live-badge">
+      <span class="status-indicator" id="conn-dot"></span>
+      <div class="pulse"></div> <span id="conn-status-text">LIVE MONITORING</span>
+    </div>
+  </div>
+
+  <div class="nav">
+    <button class="nav-tab active" onclick="showTab('overview')">Overview</button>
+    <button class="nav-tab" onclick="showTab('ml')">ML Models</button>
+    <button class="nav-tab" onclick="showTab('arch')">Architecture</button>
+    <button class="nav-tab" onclick="showTab('api')">FastAPI Spec</button>
+    <button class="nav-tab" onclick="showTab('config')">Config & Tuning</button>
+  </div>
+
+  <!-- OVERVIEW -->
+  <div class="panel active" id="tab-overview">
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">Requests / sec</div>
+        <div class="metric-value" id="m-rps">48,392</div>
+        <div class="metric-delta up" id="m-rps-d">↑ +12% vs baseline</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Attacks Blocked</div>
+        <div class="metric-value" id="m-blocked">2,847</div>
+        <div class="metric-delta up" id="m-blocked-d">↑ 14 in last 60s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">ML Confidence</div>
+        <div class="metric-value" id="m-conf">98.7<span style="font-size:16px">%</span></div>
+        <div class="metric-delta down">↓ Ensemble avg</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Threat Level</div>
+        <div class="metric-value" id="m-threat" style="color:var(--amber)">HIGH</div>
+        <div class="metric-delta" id="m-threat-d" style="color:var(--amber)">⚠ Active DDoS detected</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">
+          Traffic Volume (5m window)
+          <span class="card-title-badge" style="background:var(--blue-bg);color:var(--blue-text);border:0.5px solid var(--blue-border)">Live</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="trafficChart" role="img" aria-label="Real-time traffic volume chart showing DDoS spike">Traffic spike detected</canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Attack Type Distribution</div>
+        <div class="donut-wrap">
+          <canvas id="donutChart" width="110" height="110" role="img" aria-label="Attack type breakdown donut chart">Attack type distribution</canvas>
+          <div class="donut-legend" id="donut-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#E24B4A"></div><span>HTTP Flood — 38%</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#BA7517"></div><span>SYN Flood — 24%</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#534AB7"></div><span>UDP Amplification — 19%</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#185FA5"></div><span>Slowloris — 11%</span></div>
+            <div class="legend-item"><div class="legend-dot" style="background:#0F6E56"></div><span>DNS Flood — 8%</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">Live Attack Log</div>
+        <div class="log-list" id="log-list">
+          <div class="log-item"><span class="log-sev sev-crit">CRIT</span><span class="log-ip">192.168.41.2</span><span class="log-type">HTTP Flood — 18k rps</span><span class="log-time">0s ago</span></div>
+          <div class="log-item"><span class="log-sev sev-block">BLOCK</span><span class="log-ip">10.0.0.184</span><span class="log-type">SYN Flood — mitigated</span><span class="log-time">3s ago</span></div>
+          <div class="log-item"><span class="log-sev sev-warn">WARN</span><span class="log-ip">172.16.0.99</span><span class="log-type">Slowloris pattern</span><span class="log-time">7s ago</span></div>
+          <div class="log-item"><span class="log-sev sev-crit">CRIT</span><span class="log-ip">203.0.113.5</span><span class="log-type">UDP Amplification</span><span class="log-time">11s ago</span></div>
+          <div class="log-item"><span class="log-sev sev-info">INFO</span><span class="log-ip">198.51.100.8</span><span class="log-type">Anomaly detected</span><span class="log-time">18s ago</span></div>
+          <div class="log-item"><span class="log-sev sev-block">BLOCK</span><span class="log-ip">192.0.2.120</span><span class="log-type">DNS Flood — blocked</span><span class="log-time">25s ago</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Top Attack Origins</div>
+        <div id="geo-list">
+          <div class="geo-row"><span class="geo-country">🇨🇳 China</span><div class="geo-bar-wrap"><div class="geo-bar" style="width:85%;background:var(--red)"></div></div><span class="geo-count">18,392</span></div>
+          <div class="geo-row"><span class="geo-country">🇷🇺 Russia</span><div class="geo-bar-wrap"><div class="geo-bar" style="width:62%;background:var(--coral)"></div></div><span class="geo-count">13,107</span></div>
+          <div class="geo-row"><span class="geo-country">🇺🇸 US (Botnet)</span><div class="geo-bar-wrap"><div class="geo-bar" style="width:48%;background:var(--amber)"></div></div><span class="geo-count">9,841</span></div>
+          <div class="geo-row"><span class="geo-country">🇧🇷 Brazil</span><div class="geo-bar-wrap"><div class="geo-bar" style="width:32%;background:var(--amber)"></div></div><span class="geo-count">6,230</span></div>
+          <div class="geo-row"><span class="geo-country">🇮🇩 Indonesia</span><div class="geo-bar-wrap"><div class="geo-bar" style="width:21%;background:var(--blue)"></div></div><span class="geo-count">4,120</span></div>
+          <div class="geo-row"><span class="geo-country">🇩🇪 Germany</span><div class="geo-bar-wrap"><div class="geo-bar" style="width:14%;background:var(--blue)"></div></div><span class="geo-count">2,890</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ML MODELS -->
+  <div class="panel" id="tab-ml">
+    <div class="section-title">Ensemble Model Performance</div>
+    <div class="model-grid" id="model-grid">
+      <div class="model-card">
+        <div class="model-name">Random Forest Classifier</div>
+        <span class="model-badge" style="background:var(--green-bg);color:var(--green-text);border:0.5px solid var(--green-border)">Primary</span>
+        <div class="stat-row"><span class="stat-label">Accuracy</span><span class="stat-val">99.1%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-green" style="width:99.1%"></div></div>
+        <div class="stat-row"><span class="stat-label">Precision</span><span class="stat-val">98.7%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-green" style="width:98.7%"></div></div>
+        <div class="stat-row"><span class="stat-label">Recall</span><span class="stat-val">99.3%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-green" style="width:99.3%"></div></div>
+        <div class="stat-row"><span class="stat-label">F1-Score</span><span class="stat-val">0.990</span></div>
+        <div class="stat-row"><span class="stat-label">Latency</span><span class="stat-val">2.1ms</span></div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">XGBoost Gradient Boost</div>
+        <span class="model-badge" style="background:var(--blue-bg);color:var(--blue-text);border:0.5px solid var(--blue-border)">Secondary</span>
+        <div class="stat-row"><span class="stat-label">Accuracy</span><span class="stat-val">98.4%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-blue" style="width:98.4%"></div></div>
+        <div class="stat-row"><span class="stat-label">Precision</span><span class="stat-val">97.9%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-blue" style="width:97.9%"></div></div>
+        <div class="stat-row"><span class="stat-label">Recall</span><span class="stat-val">98.8%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-blue" style="width:98.8%"></div></div>
+        <div class="stat-row"><span class="stat-label">F1-Score</span><span class="stat-val">0.983</span></div>
+        <div class="stat-row"><span class="stat-label">Latency</span><span class="stat-val">3.4ms</span></div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">LSTM Neural Network</div>
+        <span class="model-badge" style="background:var(--purple-bg);color:var(--purple-text);border:0.5px solid var(--purple-border)">Temporal</span>
+        <div class="stat-row"><span class="stat-label">Accuracy</span><span class="stat-val">97.8%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-purple" style="width:97.8%"></div></div>
+        <div class="stat-row"><span class="stat-label">Precision</span><span class="stat-val">96.2%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-purple" style="width:96.2%"></div></div>
+        <div class="stat-row"><span class="stat-label">Recall</span><span class="stat-val">98.1%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-purple" style="width:98.1%"></div></div>
+        <div class="stat-row"><span class="stat-label">F1-Score</span><span class="stat-val">0.971</span></div>
+        <div class="stat-row"><span class="stat-label">Latency</span><span class="stat-val">8.7ms</span></div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">Isolation Forest</div>
+        <span class="model-badge" style="background:var(--teal-bg);color:var(--teal-text);border:0.5px solid var(--teal-border)">Anomaly</span>
+        <div class="stat-row"><span class="stat-label">Accuracy</span><span class="stat-val">95.2%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-teal" style="width:95.2%"></div></div>
+        <div class="stat-row"><span class="stat-label">Precision</span><span class="stat-val">93.8%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-teal" style="width:93.8%"></div></div>
+        <div class="stat-row"><span class="stat-label">Recall</span><span class="stat-val">96.4%</span></div>
+        <div class="progress-bar"><div class="progress-fill fill-teal" style="width:96.4%"></div></div>
+        <div class="stat-row"><span class="stat-label">F1-Score</span><span class="stat-val">0.951</span></div>
+        <div class="stat-row"><span class="stat-label">Latency</span><span class="stat-val">1.2ms</span></div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">Confusion Matrix (Ensemble)</div>
+        <div style="margin-top:8px">
+          <div style="display:grid;grid-template-columns:auto 1fr 1fr;gap:3px;font-size:11px;">
+            <div></div><div class="cm-header">Pred Normal</div><div class="cm-header">Pred Attack</div>
+            <div class="cm-label">Actual Normal</div>
+            <div class="cm-cell cm-tn" id="cm-tn">48,291</div><div class="cm-cell cm-fp" id="cm-fp">127</div>
+            <div class="cm-label">Actual Attack</div>
+            <div class="cm-cell cm-fn" id="cm-fn">84</div><div class="cm-cell cm-tp" id="cm-tp">12,648</div>
+          </div>
+          <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.8;" id="cm-summary">
+            <span style="color:var(--green-text)">●</span> True Positive: 12,648 &nbsp;
+            <span style="color:var(--green-text)">●</span> True Negative: 48,291<br>
+            <span style="color:var(--amber-text)">●</span> False Positive: 127 (0.26%) &nbsp;
+            <span style="color:var(--red-text)">●</span> False Negative: 84 (0.66%)
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Feature Importance (Top 8)</div>
+        <div id="feat-imp">
+          <div class="feat-row"><span class="feat-name">Packets per second</span><div class="feat-bar-wrap"><div class="feat-bar fill-red" style="width:94%"></div></div><span class="feat-pct">0.94</span></div>
+          <div class="feat-row"><span class="feat-name">Bytes per packet</span><div class="feat-bar-wrap"><div class="feat-bar fill-coral" style="width:88%"></div></div><span class="feat-pct">0.88</span></div>
+          <div class="feat-row"><span class="feat-name">SYN/ACK ratio</span><div class="feat-bar-wrap"><div class="feat-bar fill-amber" style="width:82%"></div></div><span class="feat-pct">0.82</span></div>
+          <div class="feat-row"><span class="feat-name">Source IP entropy</span><div class="feat-bar-wrap"><div class="feat-bar fill-amber" style="width:75%"></div></div><span class="feat-pct">0.75</span></div>
+          <div class="feat-row"><span class="feat-name">Flow duration</span><div class="feat-bar-wrap"><div class="feat-bar fill-blue" style="width:68%"></div></div><span class="feat-pct">0.68</span></div>
+          <div class="feat-row"><span class="feat-name">Port distribution</span><div class="feat-bar-wrap"><div class="feat-bar fill-blue" style="width:61%"></div></div><span class="feat-pct">0.61</span></div>
+          <div class="feat-row"><span class="feat-name">TTL variance</span><div class="feat-bar-wrap"><div class="feat-bar fill-purple" style="width:54%"></div></div><span class="feat-pct">0.54</span></div>
+          <div class="feat-row"><span class="feat-name">Inter-arrival time</span><div class="feat-bar-wrap"><div class="feat-bar fill-teal" style="width:47%"></div></div><span class="feat-pct">0.47</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARCHITECTURE -->
+  <div class="panel" id="tab-arch">
+    <div class="section-title">Implementation Phases</div>
+    <div class="arch-phase">
+      <div class="arch-num" style="background:var(--red-bg);color:var(--red-text)">01</div>
+      <div class="arch-content">
+        <div class="arch-title">Data Ingestion & Feature Engineering Layer</div>
+        <div class="arch-desc">Real-time packet capture via libpcap/scapy. Extract 80+ features from network flows: packet rate, byte count, SYN flags, TTL, port entropy, inter-arrival times. Store raw flows in Redis streams for sub-millisecond access.</div>
+        <div class="arch-tech">
+          <span class="tech-pill">Scapy</span><span class="tech-pill">libpcap</span><span class="tech-pill">CICFlowMeter</span><span class="tech-pill">Redis Streams</span><span class="tech-pill">Kafka</span>
+        </div>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-phase">
+      <div class="arch-num" style="background:var(--amber-bg);color:var(--amber-text)">02</div>
+      <div class="arch-content">
+        <div class="arch-title">ML Preprocessing & Feature Pipeline</div>
+        <div class="arch-desc">Z-score normalization, PCA dimensionality reduction, sliding window aggregation (1s, 5s, 60s windows). SMOTE oversampling for class imbalance. Real-time feature scaling with online StandardScaler.</div>
+        <div class="arch-tech">
+          <span class="tech-pill">scikit-learn</span><span class="tech-pill">NumPy</span><span class="tech-pill">Pandas</span><span class="tech-pill">imbalanced-learn</span><span class="tech-pill">SMOTE</span>
+        </div>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-phase">
+      <div class="arch-num" style="background:var(--purple-bg);color:var(--purple-text)">03</div>
+      <div class="arch-content">
+        <div class="arch-title">Ensemble ML Detection Engine</div>
+        <div class="arch-desc">Voting ensemble: Random Forest (primary), XGBoost (secondary), LSTM (temporal), Isolation Forest (zero-day anomalies). Weighted soft voting. Confidence threshold 0.85+. Model served via ONNX runtime for speed.</div>
+        <div class="arch-tech">
+          <span class="tech-pill">Random Forest</span><span class="tech-pill">XGBoost</span><span class="tech-pill">TensorFlow/Keras</span><span class="tech-pill">ONNX Runtime</span><span class="tech-pill">joblib</span>
+        </div>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-phase">
+      <div class="arch-num" style="background:var(--blue-bg);color:var(--blue-text)">04</div>
+      <div class="arch-content">
+        <div class="arch-title">FastAPI Backend & Real-time API</div>
+        <div class="arch-desc">Async FastAPI with WebSocket support for live alerts. REST endpoints for traffic analysis, model inference, mitigation triggers. Background tasks for continuous model retraining. PostgreSQL for audit logs, Redis for caching.</div>
+        <div class="arch-tech">
+          <span class="tech-pill">FastAPI</span><span class="tech-pill">Uvicorn</span><span class="tech-pill">SQLAlchemy</span><span class="tech-pill">Pydantic v2</span><span class="tech-pill">WebSockets</span><span class="tech-pill">asyncio</span>
+        </div>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-phase">
+      <div class="arch-num" style="background:var(--teal-bg);color:var(--teal-text)">05</div>
+      <div class="arch-content">
+        <div class="arch-title">Automated Mitigation & Response</div>
+        <div class="arch-desc">Dynamic IP blacklisting via iptables/nftables. Rate limiting with token bucket algorithm. BGP blackholing for volumetric attacks. CDN integration (Cloudflare/AWS Shield). Auto-scaling triggers for infrastructure protection.</div>
+        <div class="arch-tech">
+          <span class="tech-pill">iptables/nftables</span><span class="tech-pill">BGP Blackholing</span><span class="tech-pill">nginx rate-limit</span><span class="tech-pill">Cloudflare API</span><span class="tech-pill">AWS Shield</span>
+        </div>
+      </div>
+    </div>
+    <div class="arch-arrow">↓</div>
+    <div class="arch-phase">
+      <div class="arch-num" style="background:var(--green-bg);color:var(--green-text)">06</div>
+      <div class="arch-content">
+        <div class="arch-title">MLOps, Monitoring & Continuous Learning</div>
+        <div class="arch-desc">Prometheus + Grafana for system metrics. MLflow for experiment tracking and model versioning. Concept drift detection with ADWIN algorithm. Nightly retraining pipeline. Alertmanager for incident escalation.</div>
+        <div class="arch-tech">
+          <span class="tech-pill">MLflow</span><span class="tech-pill">Prometheus</span><span class="tech-pill">Grafana</span><span class="tech-pill">ADWIN</span><span class="tech-pill">Alertmanager</span><span class="tech-pill">Docker</span><span class="tech-pill">K8s</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- API SPEC -->
+  <div class="panel" id="tab-api">
+    <div class="section-title">FastAPI Endpoints</div>
+    <div class="api-block">
+      <div class="api-header">
+        <span class="method-badge method-post">POST</span>
+        <span class="api-path">/api/v1/analyze/traffic</span>
+      </div>
+      <div class="api-desc">Analyze a traffic batch — returns ML prediction, confidence score, attack classification, and recommended action.</div>
+      <div class="code-block">
+<span class="code-comment"># Request body</span>
+{
+  <span class="code-key">"source_ip"</span>: <span class="code-str">"192.168.1.100"</span>,
+  <span class="code-key">"packets_per_sec"</span>: <span class="code-num">48392</span>,
+  <span class="code-key">"bytes_per_packet"</span>: <span class="code-num">64</span>,
+  <span class="code-key">"syn_count"</span>: <span class="code-num">12000</span>,
+  <span class="code-key">"window_size"</span>: <span class="code-str">"5s"</span>
+}
+<span class="code-comment"># Response</span>
+{
+  <span class="code-key">"is_attack"</span>: <span class="code-bool">true</span>,
+  <span class="code-key">"attack_type"</span>: <span class="code-str">"SYN_FLOOD"</span>,
+  <span class="code-key">"confidence"</span>: <span class="code-num">0.987</span>,
+  <span class="code-key">"action"</span>: <span class="code-str">"BLOCK_IP"</span>,
+  <span class="code-key">"model_votes"</span>: { <span class="code-key">"rf"</span>: <span class="code-bool">true</span>, <span class="code-key">"xgb"</span>: <span class="code-bool">true</span>, <span class="code-key">"lstm"</span>: <span class="code-bool">true</span> }
+}</div>
+    </div>
+
+    <div class="api-block">
+      <div class="api-header">
+        <span class="method-badge method-ws">WS</span>
+        <span class="api-path">/ws/alerts</span>
+      </div>
+      <div class="api-desc">WebSocket stream — pushes real-time threat alerts to connected dashboards with &lt;50ms latency.</div>
+      <div class="code-block">
+<span class="code-comment"># WebSocket message format</span>
+{
+  <span class="code-key">"event"</span>: <span class="code-str">"ATTACK_DETECTED"</span>,
+  <span class="code-key">"severity"</span>: <span class="code-str">"CRITICAL"</span>,
+  <span class="code-key">"timestamp"</span>: <span class="code-str">"2026-05-05T10:23:44Z"</span>,
+  <span class="code-key">"source_ip"</span>: <span class="code-str">"203.0.113.5"</span>,
+  <span class="code-key">"attack_type"</span>: <span class="code-str">"UDP_AMPLIFICATION"</span>,
+  <span class="code-key">"rps"</span>: <span class="code-num">180000</span>,
+  <span class="code-key">"mitigation_applied"</span>: <span class="code-bool">true</span>
+}</div>
+    </div>
+
+    <div class="two-col">
+      <div class="api-block">
+        <div class="api-header">
+          <span class="method-badge method-get">GET</span>
+          <span class="api-path">/api/v1/stats</span>
+        </div>
+        <div class="api-desc">System health, model accuracy metrics, attack statistics summary.</div>
+        <div class="code-block">
+<span class="code-key">"total_requests"</span>: <span class="code-num">10482910</span>,
+<span class="code-key">"attacks_blocked"</span>: <span class="code-num">2847</span>,
+<span class="code-key">"false_positive_rate"</span>: <span class="code-num">0.0026</span>,
+<span class="code-key">"model_accuracy"</span>: <span class="code-num">0.987</span></div>
+      </div>
+      <div class="api-block">
+        <div class="api-header">
+          <span class="method-badge method-del">DEL</span>
+          <span class="api-path">/api/v1/blacklist/{ip}</span>
+        </div>
+        <div class="api-desc">Remove an IP from the dynamic blacklist after attack subsides.</div>
+        <div class="code-block">
+<span class="code-key">"ip"</span>: <span class="code-str">"192.168.1.100"</span>,
+<span class="code-key">"removed"</span>: <span class="code-bool">true</span>,
+<span class="code-key">"blacklisted_at"</span>: <span class="code-str">"2026-05-05..."</span>,
+<span class="code-key">"block_duration_s"</span>: <span class="code-num">3600</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONFIG -->
+  <div class="panel" id="tab-config">
+    <div class="two-col">
+      <div class="card">
+        <div class="card-title">Detection Thresholds</div>
+        <div class="slider-row">
+          <div class="slider-label"><span>ML Confidence Threshold</span><span class="slider-val" id="conf-val">0.85</span></div>
+          <input type="range" id="conf-slider" min="50" max="99" value="85" oninput="updateThresholdConfig('conf', this.value)">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Packets/s Alert Threshold</span><span class="slider-val" id="pps-val">10,000</span></div>
+          <input type="range" id="pps-slider" min="1000" max="100000" step="1000" value="10000" oninput="updateThresholdConfig('pps', this.value)">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>SYN/ACK Ratio Alert</span><span class="slider-val" id="syn-val">3.0</span></div>
+          <input type="range" id="syn-slider" min="10" max="100" value="30" oninput="updateThresholdConfig('syn', this.value)">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Anomaly Score Cutoff</span><span class="slider-val" id="anom-val">-0.15</span></div>
+          <input type="range" id="anom-slider" min="-50" max="-5" value="-15" oninput="updateThresholdConfig('anom', this.value)">
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">System Services</div>
+        <div class="status-grid" id="status-grid">
+          <div class="status-item"><div class="status-dot" style="background:var(--green)"></div><span class="status-label">ML Inference</span><span class="status-state" style="color:var(--green)">Active</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--green)"></div><span class="status-label">Packet Capture</span><span class="status-state" style="color:var(--green)">Active</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--green)"></div><span class="status-label">FastAPI Server</span><span class="status-state" style="color:var(--green)">Active</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--amber)"></div><span class="status-label">Model Retraining</span><span class="status-state" style="color:var(--amber)">Queued</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--green)"></div><span class="status-label">Redis Cache</span><span class="status-state" style="color:var(--green)">Active</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--green)"></div><span class="status-label">IP Blacklisting</span><span class="status-state" style="color:var(--green)">Active</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--green)"></div><span class="status-label">WebSocket Stream</span><span class="status-state" style="color:var(--green)">Active</span></div>
+          <div class="status-item"><div class="status-dot" style="background:var(--red)"></div><span class="status-label">BGP Blackhole</span><span class="status-state" style="color:var(--red)">Armed</span></div>
+        </div>
+        <div style="margin-top:12px">
+          <button class="action-btn danger" onclick="triggerEmergencyBlackhole()">⚡ Emergency Blackhole</button>
+          <button class="action-btn success" onclick="triggerRetrainModels()">↻ Retrain Models</button>
+          <button class="action-btn" onclick="triggerFlushBlacklist()">✕ Flush Blacklist</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-title">Dataset Sources for Training</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:4px">
+        <div style="padding:10px;background:var(--bg2);border-radius:8px;border:0.5px solid var(--border)">
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:3px">CIC-DDoS2019</div>
+          <div style="font-size:11px;color:var(--muted)">12 attack types, 50M+ flows. Canadian Institute for Cybersecurity.</div>
+        </div>
+        <div style="padding:10px;background:var(--bg2);border-radius:8px;border:0.5px solid var(--border)">
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:3px">CAIDA DDoS Attack 2007</div>
+          <div style="font-size:11px;color:var(--muted)">Real-world backscatter traces. UDP flood patterns.</div>
+        </div>
+        <div style="padding:10px;background:var(--bg2);border-radius:8px;border:0.5px solid var(--border)">
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:3px">NSL-KDD / KDD Cup</div>
+          <div style="font-size:11px;color:var(--muted)">Classic benchmark, DoS subset. Good for baseline models.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const API_BASE = "http://localhost:8000/api/v1";
+const HEALTH_URL = "http://localhost:8000/health";
+const WS_URL = "ws://localhost:8000/ws/alerts";
+let AUTH_TOKEN = "demo-token";
+
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// Chart Objects
+let trafficChartObj = null;
+let donutChartObj = null;
+const normalData = Array.from({length: 20}, () => Math.round(8000 + Math.random() * 3000));
+const attackData = Array.from({length: 10}, () => Math.round(30000 + Math.random() * 40000));
+
+const t = document.getElementById('trafficChart');
+if (t) {
+  const labels = Array.from({length:30}, (_,i) => i===0 ? '5m ago' : i===29 ? 'now' : '');
+  trafficChartObj = new Chart(t, {
+    type:'line',
+    data:{
+      labels,
+      datasets:[
+        {label:'Normal Traffic', data:[...normalData, ...Array(10).fill(null)], borderColor:'#185FA5', backgroundColor:'rgba(24,95,165,0.07)', fill:true, tension:0.4, borderWidth:1.5, pointRadius:0},
+        {label:'Attack Traffic', data:[...Array(20).fill(null), ...attackData], borderColor:'#E24B4A', backgroundColor:'rgba(226,75,74,0.1)', fill:true, tension:0.3, borderWidth:2, pointRadius:0}
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        x:{display:false},
+        y:{grid:{color:'rgba(128,128,128,0.08)'}, ticks:{font:{size:10}, color:'#888', callback:v => v>=1000 ? (v/1000).toFixed(0)+'k' : v}}
+      },
+      animation:{duration:400}
+    }
+  });
+}
+
+const d = document.getElementById('donutChart');
+if (d) {
+  donutChartObj = new Chart(d, {
+    type:'doughnut',
+    data:{
+      labels:['HTTP Flood','SYN Flood','UDP Amp','Slowloris','DNS Flood'],
+      datasets:[{data:[38,24,19,11,8], backgroundColor:['#E24B4A','#BA7517','#534AB7','#185FA5','#0F6E56'], borderWidth:0, hoverOffset:4}]
+    },
+    options:{
+      responsive:false, cutout:'70%',
+      plugins:{legend:{display:false}},
+      animation:{duration:500}
+    }
+  });
+}
+
+// WebSocket Live Threats Connection
+let ws = null;
+function connectWebSocket() {
+  const dot = document.getElementById('conn-dot');
+  const text = document.getElementById('conn-status-text');
+
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    if (dot) dot.classList.remove('disconnected');
+    if (text) text.textContent = "LIVE MONITORING";
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      if (data.event === "ATTACK_DETECTED") {
+        addAttackLogItem(data);
+      }
+    } catch(e) {}
+  };
+
+  ws.onclose = () => {
+    if (dot) dot.classList.add('disconnected');
+    if (text) text.textContent = "DISCONNECTED";
+    setTimeout(connectWebSocket, 3000); // Auto reconnect
+  };
+
+  ws.onerror = () => {
+    if (dot) dot.classList.add('disconnected');
+    ws.close();
+  };
+}
+
+function addAttackLogItem(data) {
+  const ll = document.getElementById('log-list');
+  if (!ll) return;
+
+  const sevClassMap = { CRITICAL: 'sev-crit', WARNING: 'sev-warn', BLOCK: 'sev-block', INFO: 'sev-info' };
+  const sevLabel = data.mitigation_applied ? 'BLOCK' : (data.severity === 'CRITICAL' ? 'CRIT' : 'WARN');
+  const cssClass = data.mitigation_applied ? 'sev-block' : (sevClassMap[data.severity] || 'sev-crit');
+
+  const item = document.createElement('div');
+  item.className = 'log-item';
+  item.innerHTML = `<span class="log-sev ${cssClass}">${sevLabel}</span><span class="log-ip">${data.source_ip}</span><span class="log-type">${data.attack_type} — ${Math.round(data.rps/1000)}k rps</span><span class="log-time">just now</span>`;
+
+  ll.insertBefore(item, ll.firstChild);
+  if (ll.children.length > 8) ll.removeChild(ll.lastChild);
+}
+
+// Live Stats Polling
+async function pollStats() {
+  try {
+    const res = await fetch(`${API_BASE}/stats`);
+    if (!res.ok) return;
+    const stats = await res.json();
+
+    document.getElementById('m-rps').textContent = Number(stats.requests_per_sec).toLocaleString();
+    document.getElementById('m-blocked').textContent = Number(stats.attacks_blocked).toLocaleString();
+    document.getElementById('m-conf').innerHTML = `${(stats.model_accuracy * 100).toFixed(1)}<span style="font-size:16px">%</span>`;
+    
+    const threatEl = document.getElementById('m-threat');
+    if (threatEl) {
+      threatEl.textContent = stats.threat_level;
+      threatEl.style.color = stats.threat_level === "HIGH" ? "var(--red)" : "var(--amber)";
+    }
+
+    // Update traffic chart
+    if (trafficChartObj) {
+      const currentNormal = trafficChartObj.data.datasets[0].data;
+      currentNormal.shift();
+      currentNormal.push(stats.requests_per_sec);
+      trafficChartObj.update();
+    }
+  } catch (e) {}
+}
+
+// Health check service grid updater
+async function checkHealth() {
+  try {
+    const res = await fetch(HEALTH_URL);
+    if (!res.ok) return;
+    const health = await res.json();
+
+    const grid = document.getElementById('status-grid');
+    if (!grid || !health.services) return;
+
+    grid.innerHTML = '';
+    for (const [srv, state] of Object.entries(health.services)) {
+      const isOk = state === "Active" || state === "Queued";
+      const color = state === "Active" ? "var(--green)" : (state === "Queued" ? "var(--amber)" : "var(--red)");
+      const label = srv.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+
+      grid.innerHTML += `
+        <div class="status-item">
+          <div class="status-dot" style="background:${color}"></div>
+          <span class="status-label">${label}</span>
+          <span class="status-state" style="color:${color}">${state}</span>
+        </div>
+      `;
+    }
+  } catch (e) {}
+}
+
+// ML Model Metadata Loader
+async function loadModelMetadata() {
+  try {
+    const res = await fetch(`${API_BASE}/model/metadata`);
+    if (!res.ok) return;
+    const meta = await res.json();
+
+    if (meta.confusion_matrix) {
+      document.getElementById('cm-tn').textContent = Number(meta.confusion_matrix.pred_normal.actual_normal).toLocaleString();
+      document.getElementById('cm-fp').textContent = Number(meta.confusion_matrix.pred_attack.actual_normal).toLocaleString();
+      document.getElementById('cm-fn').textContent = Number(meta.confusion_matrix.pred_normal.actual_attack).toLocaleString();
+      document.getElementById('cm-tp').textContent = Number(meta.confusion_matrix.pred_attack.actual_attack).toLocaleString();
+    }
+
+    if (meta.feature_importance) {
+      const featWrap = document.getElementById('feat-imp');
+      if (featWrap) {
+        featWrap.innerHTML = meta.feature_importance.map(f => `
+          <div class="feat-row">
+            <span class="feat-name">${f.name}</span>
+            <div class="feat-bar-wrap"><div class="feat-bar ${f.color}" style="width:${f.pct * 100}%"></div></div>
+            <span class="feat-pct">${f.pct}</span>
+          </div>
+        `).join('');
+      }
+    }
+  } catch (e) {}
+}
+
+// Action Trigger Functions
+async function triggerEmergencyBlackhole() {
+  try {
+    const res = await fetch(`${API_BASE}/mitigation/trigger`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${AUTH_TOKEN}` },
+      body: JSON.stringify({ target_ip: "203.0.113.5", action: "BLACKHOLE", duration_seconds: 7200, reason: "Emergency UI Trigger" })
+    });
+    const data = await res.json();
+    alert(`⚡ Emergency BGP Blackhole Executed: ${data.details.details}`);
+  } catch(e) { alert("Error triggering emergency blackhole."); }
+}
+
+async function triggerRetrainModels() {
+  try {
+    const res = await fetch(`${API_BASE}/model/retrain`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${AUTH_TOKEN}` }
+    });
+    const data = await res.json();
+    alert(`↻ Retrain Job: ${data.message}`);
+  } catch(e) { alert("Error triggering model retraining."); }
+}
+
+async function triggerFlushBlacklist() {
+  try {
+    const res = await fetch(`${API_BASE}/blacklist`, {
+      method: "DELETE",
+      headers: { "Authorization": `Bearer ${AUTH_TOKEN}` }
+    });
+    const data = await res.json();
+    alert(`✕ Blacklist Flushed: ${data.message}`);
+  } catch(e) { alert("Error flushing blacklist."); }
+}
+
+async function updateThresholdConfig(type, val) {
+  if (type === 'conf') document.getElementById('conf-val').textContent = '0.' + val;
+  if (type === 'pps') document.getElementById('pps-val').textContent = Number(val).toLocaleString();
+  if (type === 'syn') document.getElementById('syn-val').textContent = (val/10).toFixed(1);
+  if (type === 'anom') document.getElementById('anom-val').textContent = (val/100).toFixed(2);
+
+  const payload = {
+    confidence_threshold: parseFloat(document.getElementById('conf-val').textContent),
+    pps_threshold: parseInt(document.getElementById('pps-slider').value),
+    syn_ratio_threshold: parseFloat(document.getElementById('syn-val').textContent),
+    anomaly_cutoff: parseFloat(document.getElementById('anom-val').textContent)
+  };
+
+  try {
+    await fetch(`${API_BASE}/config/thresholds`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${AUTH_TOKEN}` },
+      body: JSON.stringify(payload)
+    });
+  } catch(e) {}
+}
+
+// Initialize lifecycle loops
+window.addEventListener('DOMContentLoaded', () => {
+  connectWebSocket();
+  loadModelMetadata();
+  checkHealth();
+  setInterval(pollStats, 2000);
+  setInterval(checkHealth, 5000);
+});
+</script>
+</body>
+</html>

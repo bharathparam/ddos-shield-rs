@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: ddos-shield-ai
+    env: docker
+    plan: free
+    region: singapore
+    dockerfilePath: Dockerfile
+    envVars:
+      - key: DEV_MODE
+        value: "true"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: CONFIDENCE_THRESHOLD
+        value: "0.85"
+      - key: DATABASE_URL
+        value: "sqlite+aiosqlite:///./ddos_audit.db"

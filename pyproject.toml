@@ -1,0 +1,41 @@
+[build-system]
+requires = ["maturin>=1.4,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "ddos-shield-ai"
+version = "2.1.0a1"
+description = "AI-Powered DDoS Detection, Packet Inspection & Autonomous Mitigation Firewall System (Rust-powered)"
+readme = "README.md"
+authors = [{ name = "AI DDoS Protection Team" }]
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn[standard]>=0.29.0",
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "httpx>=0.27.0",
+    "maturin>=1.4,<2.0",
+]
+ml-train = [
+    "scikit-learn>=1.4.0",
+    "xgboost>=2.0.0",
+    "joblib>=1.3.0",
+    "numpy>=1.26.0",
+    "pandas>=2.2.0",
+]
+
+[project.scripts]
+ddos-shield = "ddos_shield.cli:main"
+
+[tool.maturin]
+python-source = "python"
+module-name = "ddos_shield._native"
+manifest-path = "bindings/python/Cargo.toml"
+features = ["pyo3/extension-module"]
