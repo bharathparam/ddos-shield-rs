@@ -26,6 +26,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Verify dashboard frontend logic
+        run: node scripts/test_dashboard_ui.js
 
   wheels:
     needs: rust-checks

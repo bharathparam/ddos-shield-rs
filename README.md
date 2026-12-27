@@ -1,15 +1,15 @@
 # DDoS Shield AI — Rust-powered Python middleware
 
-**Version:** `2.1.0a1` (public alpha candidate; publication requires separate approval).
+**Published version:** `2.1.0a1`. **Development candidate:** `2.1.0a2` (unpublished).
 
 DDoS Shield AI is an application-layer security library with a native Rust core and Python bindings (PyO3 / Maturin). It is intended for evaluation on services you own or administer, not as a replacement for upstream DDoS protection.
 
 ## Install and integrate
 
-Until the alpha has been published, obtain the matching verified wheel from the [GitHub Actions build](https://github.com/bharathparam/ddos-shield-rs/actions) and install it locally:
+Install the published alpha from PyPI:
 
 ```bash
-python -m pip install /path/to/ddos_shield_ai-2.1.0a1-<platform>.whl
+python -m pip install ddos-shield-ai==2.1.0a1
 ```
 
 ```python
@@ -29,6 +29,18 @@ def home():
 Run with `uvicorn app:app` (assuming the example is saved as `app.py`). The dashboard is bound to loopback at `http://127.0.0.1:9090`. Do not expose it publicly; the high-level dashboard starts without an authentication token. The native dashboard API supports a bearer token for statistics and threat endpoints; the index and health endpoint are public on its listener.
 
 Start in monitor mode and evaluate false positives on representative legitimate traffic before enabling adaptive or strict enforcement. Only configure `trusted_proxies` for verified reverse proxy CIDRs.
+
+## Dashboard telemetry (unreleased changes on main)
+
+The revised dashboard plots per-second deltas of received events and final
+enforcement decisions using a bounded in-browser history. These are event rates,
+not measured raw packets or link bandwidth. Threat counts represent emitted
+rule threat records, not unique attacks or ML detections. Applied block/drop
+and rate-limit/challenge decisions are counted once, including early policy
+rejections. Queue drops describe discarded telemetry, not blocked traffic.
+The latest 50 threat records can be searched, filtered and exported locally.
+The optional bearer token is kept only in page memory. The listener should
+remain on loopback. The published 2.1.0a1 wheel does not include these changes.
 
 ## Implemented in the native alpha
 

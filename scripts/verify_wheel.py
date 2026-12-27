@@ -96,7 +96,7 @@ print(f"       {native_path}")
 # 2. Verify package version.
 version = metadata.version("ddos-shield-ai")
 
-assert version == "2.1.0a1", (
+assert version == "2.1.0a2", (
     f"Unexpected package version: {version}"
 )
 
@@ -213,6 +213,34 @@ try:
 
 finally:
     s3.stop()
+
+
+# Final policy counters must match emitted threat events and decisions.
+metrics = Shield(mode="adaptive", ml_enabled=False, dashboard=False)
+try:
+    metrics.start()
+    ts = int(time.time() * 1000)
+    for ip in ["192.0.2.10", "192.0.2.11", "192.0.2.12"]:
+        for packets, offset, expected in [(1, 0, "ALLOW"), (24, 25, "RATE_LIMIT")]:
+            assert metrics.engine.process_event(
+                source_ip=ip, bytes=packets * 128, packets=packets,
+                protocol="HTTP", timestamp_ms=ts + offset
+            ) == expected
+    metrics.denylist_add("192.0.2.20")
+    assert metrics.inspect_request("192.0.2.20") == "BLOCK_IP"
+    stats = metrics.stats()
+    assert stats["events_received"] == 7
+    assert stats["threats_detected"] == len(metrics.recent_threats()) == 3
+    assert stats["actions_rate_limited"] == 3
+    assert stats["actions_blocked"] == 1
+    port = metrics.engine.start_dashboard(host="127.0.0.1", port=0)
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/stats", timeout=2) as response:
+        live_stats = json.load(response)
+    for key in ["events_received", "threats_detected", "actions_rate_limited", "actions_blocked"]:
+        assert live_stats[key] == stats[key], key
+finally:
+    metrics.stop()
+print("[PASS] Final policy telemetry consistency")
 
 
 # 7. TOML configuration controls both native and Python lifecycle.

@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "ddos-shield-ai"
-version = "2.1.0a1"
+version = "2.1.0a2"
 description = "AI-Powered DDoS Detection, Packet Inspection & Autonomous Mitigation Firewall System (Rust-powered)"
 readme = "README.md"
 authors = [{ name = "AI DDoS Protection Team" }]

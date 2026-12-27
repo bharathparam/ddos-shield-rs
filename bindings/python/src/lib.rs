@@ -407,11 +407,14 @@ impl PyShieldEngine {
             let mono_ms = self.mono_start.elapsed().as_millis() as u64;
             if self.mitigation.is_allowlisted(&event.source_ip) {
                 self.inner.ingest(event);
+                self.inner.record_policy_decision(Action::Allow, false);
                 return Action::Allow;
             }
             let is_http = event.protocol.eq_ignore_ascii_case("HTTP");
             let pre_action = self.mitigation.evaluate(&event.source_ip, mono_ms, mode);
             if pre_action != Action::Allow {
+                self.inner.ingest(event);
+                self.inner.record_policy_decision(pre_action, false);
                 return pre_action;
             }
             let snap = self.flows.record(&event);
@@ -483,6 +486,7 @@ impl PyShieldEngine {
                     }
                 }
             }
+            let mut threat_detected = false;
             if self.inner.config().detection.rules_enabled {
                 if let Some(threat) = self.detector.evaluate(&snap, mode) {
                     action = threat.applied_action;
@@ -499,8 +503,10 @@ impl PyShieldEngine {
                         guard.pop_front();
                     }
                     guard.push_back(threat);
+                    threat_detected = true;
                 }
             }
+            self.inner.record_policy_decision(action, threat_detected);
             action
         });
         action_to_str(action)

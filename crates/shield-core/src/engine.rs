@@ -139,6 +139,23 @@ impl ShieldEngine {
         Action::Allow
     }
 
+    /// Record one final policy decision, separately from queue delivery.
+    /// Threats count emitted threat records, not unique attackers.
+    pub fn record_policy_decision(&self, action: Action, threat_detected: bool) {
+        if threat_detected {
+            self.metrics.threats_detected.fetch_add(1, Ordering::Relaxed);
+        }
+        match action {
+            Action::BlockIp | Action::Drop => {
+                self.metrics.actions_blocked.fetch_add(1, Ordering::Relaxed);
+            }
+            Action::RateLimit | Action::Challenge => {
+                self.metrics.actions_rate_limited.fetch_add(1, Ordering::Relaxed);
+            }
+            Action::Allow => {}
+        }
+    }
+
     pub fn stats(&self) -> EngineStats {
         let queue_depth = self.tx.lock().as_ref().map(|tx| tx.len()).unwrap_or(0);
         let uptime_secs = self
@@ -184,6 +201,19 @@ impl Drop for ShieldEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_final_policy_metrics() {
+        let engine = ShieldEngine::new(ShieldConfig::default());
+        engine.record_policy_decision(Action::Allow, true);
+        engine.record_policy_decision(Action::RateLimit, true);
+        engine.record_policy_decision(Action::BlockIp, false);
+        engine.record_policy_decision(Action::Allow, false);
+        let stats = engine.stats();
+        assert_eq!(stats.threats_detected, 2);
+        assert_eq!(stats.actions_rate_limited, 1);
+        assert_eq!(stats.actions_blocked, 1);
+    }
 
     #[test]
     fn test_engine_lifecycle_and_bounded_ingest() {
