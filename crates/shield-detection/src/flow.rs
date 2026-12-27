@@ -66,7 +66,8 @@ impl FlowTracker {
             Some(entry) => entry,
             None => {
                 let _guard = self.admit_lock.lock();
-                if !self.flows.contains_key(&event.source_ip) && self.flows.len() >= self.max_flows {
+                let at_capacity = self.flows.len() >= self.max_flows;
+                if at_capacity && !self.flows.contains_key(&event.source_ip) {
                     let key_to_evict = self.flows.iter().next().map(|entry| entry.key().clone());
                     if let Some(key) = key_to_evict {
                         self.flows.remove(&key);
