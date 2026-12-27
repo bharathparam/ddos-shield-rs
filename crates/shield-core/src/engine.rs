@@ -143,14 +143,18 @@ impl ShieldEngine {
     /// Threats count emitted threat records, not unique attackers.
     pub fn record_policy_decision(&self, action: Action, threat_detected: bool) {
         if threat_detected {
-            self.metrics.threats_detected.fetch_add(1, Ordering::Relaxed);
+            self.metrics
+                .threats_detected
+                .fetch_add(1, Ordering::Relaxed);
         }
         match action {
             Action::BlockIp | Action::Drop => {
                 self.metrics.actions_blocked.fetch_add(1, Ordering::Relaxed);
             }
             Action::RateLimit | Action::Challenge => {
-                self.metrics.actions_rate_limited.fetch_add(1, Ordering::Relaxed);
+                self.metrics
+                    .actions_rate_limited
+                    .fetch_add(1, Ordering::Relaxed);
             }
             Action::Allow => {}
         }
